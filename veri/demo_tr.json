@@ -1,4 +1,5 @@
 {
+  "gizli": false,
   "kaynak": "bu depo için sıfırdan yazıldı",
   "not": "DEMO SETİ — BİR BENCHMARK DEĞİLDİR. On soru, düzeneğin ayakta olduğunu ve motorların yan yana okunabildiğini göstermek için var. Üçüncü taraf metni içermez, bu depoyla aynı lisans altındadır. Doğruluk ölçmek isteyen kendi setini bağlamalı: aynı şemada bir JSON yazıp SYSTEMONE_VERISETI ile göster, ya da araclar/veriseti_aktar.py ile kendi kaynağından üret. Doğru şıkların yeri dengelendi (A 3, B 3, C 2, D 2); sırayı değiştirirsen sonuçlar da değişebilir.",
   "kapsam_disi": {

@@ -1,4 +1,4 @@
-"""Gizli sette Jev'e hiçbir yoldan istek gitmez. Ağ yerine sahte urlopen dinlenir."""
+"""Jev yalnız `"gizli": false` diyen sette açılır. Ağ yerine sahte urlopen dinlenir."""
 import contextlib
 import io
 import json
@@ -24,7 +24,8 @@ class GizliTesti(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        acik = set_yaz(d.name, "acik.json", [ham_soru("a")])
+        self.klasor = d.name
+        acik = set_yaz(d.name, "acik.json", [ham_soru("a")], gizli=False)
         gizli = set_yaz(d.name, "gizli.json", [ham_soru("g")], gizli=True)
         self.acik, self.karisik = veriseti.yukle(acik), veriseti.yukle([acik, gizli])
         self.tek_gizli = veriseti.yukle(gizli)
@@ -58,6 +59,39 @@ class GizliTesti(unittest.TestCase):
         self.assertEqual((self.acik.gizli, self.tek_gizli.gizli, self.karisik.gizli),
                          (False, True, True))
 
+    def test_acikca_false_demeyen_set_gizlidir(self):
+        yanlis_yazimlar = {
+            "alan yok": ([ham_soru()], {}),
+            "Gizli": ([ham_soru()], {"Gizli": True}),
+            "Gizli false": ([ham_soru()], {"Gizli": False}),
+            "soru içinde": ([ham_soru(gizli=True)], {}),
+            "false metni": ([ham_soru()], {"gizli": "false"}),
+            "null": ([ham_soru()], {"gizli": None}),
+            "sıfır": ([ham_soru()], {"gizli": 0}),
+            # Set açık diyor ama içinde gizli bir işaret daha var: güvenli taraf.
+            "false + soru içinde": ([ham_soru(gizli=True)], {"gizli": False}),
+            "false + GİZLİ": ([ham_soru()], {"gizli": False, "GİZLİ": True}),
+        }
+        for i, (ad, (sorular, ek)) in enumerate(yanlis_yazimlar.items()):
+            with self.subTest(ad):
+                yol = set_yaz(self.klasor, "y%d.json" % i, sorular, **ek)
+                self.assertIs(veriseti.yukle(yol).gizli, True)
+                birlesik = veriseti.yukle([os.path.join(self.klasor, "acik.json"), yol])
+                self.assertIs(birlesik.gizli, True)
+                self.calistir(kosu.main, birlesik)
+                self.assertEqual(self.jev_istegi(), [])
+
+    def test_hepsi_false_ise_birlesik_set_aciktir(self):
+        ikinci = set_yaz(self.klasor, "acik2.json", [ham_soru("b")], gizli=False)
+        vs = veriseti.yukle([os.path.join(self.klasor, "acik.json"), ikinci])
+        self.assertIs(vs.gizli, False)
+        self.calistir(kosu.main, vs)
+        self.assertEqual(len(self.jev_istegi()), 2)
+
+    def test_demo_setleri_acik(self):
+        gorselli = os.path.join(veriseti.KOK, "veri", "demo_gorsel_tr.json")
+        self.assertIs(veriseti.yukle([veriseti.DEMO, gorselli]).gizli, False)
+
     def test_terminal(self):
         self.calistir(kosu.main, self.acik)
         self.assertEqual(len(self.jev_istegi()), 1)      # düzenek Jev'i gerçekten görüyor
@@ -66,6 +100,7 @@ class GizliTesti(unittest.TestCase):
         self.assertEqual(self.jev_istegi(), [])
         self.assertEqual(len(self.adresler), 4)          # Spark yine çalıştı
         self.assertIn("jev devre dışı — veri seti gizli", cikti)
+        self.assertIn('"gizli": false', cikti)           # nasıl açılacağını söyler
 
     def test_web(self):
         istek = {"talimat": "?", "secenekler": [["x", ""], ["y", ""]], "motorlar": ["jev"]}

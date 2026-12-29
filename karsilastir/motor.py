@@ -466,10 +466,14 @@ class SparkMotoru:
 
 
 MOTOR_ADLARI = ["jev", "spark", "muse", "laya", "clef"]
-GIZLI_NOT = "veri seti gizli; Jev bir bulut servisi olduğu için hiçbir istek gönderilmez."
+GIZLI_NOT = (
+    "veri seti gizli sayılıyor; Jev bir bulut servisi olduğu için hiçbir istek gönderilmez. "
+    "Sorular buluta gidebilirse veri dosyasının en üstüne `\"gizli\": false` yaz "
+    "(birleştirilen setlerin her birine)."
+)
 
 
-def motorlari_kur(cfg, istenen, gizli=False):
+def motorlari_kur(cfg, istenen, gizli=True):
     """İstenen motorları kurar -> ({ad: motor}, [not]). CLI ve web bunu kullanır.
 
     Kurulamayan motor nota düşer, diğerleri çalışır. Gizli sette Jev hiç

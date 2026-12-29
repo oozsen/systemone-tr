@@ -107,7 +107,8 @@ Depoda **`veri/demo_tr.json`** var: on soruluk, bu depo için sıfırdan yazılm
 demo seti. Düzeneğin ayakta olduğunu ve motorların yan yana okunabildiğini
 gösterir — **doğruluk ölçmez.**
 
-Kendi setinizi bağlamak için aynı şemada bir JSON yazıp gösterin:
+Kendi setinizi bağlamak için aynı şemada bir JSON yazıp gösterin (Jev'i de
+koşturacaksanız [gizli set](#gizli-set) bölümüne bakın):
 
 ```bash
 SYSTEMONE_VERISETI=/yol/benim_setim.json python web/sunucu.py
@@ -129,9 +130,17 @@ ve koşu çıktısı kazara commit edilmesin.
 
 #### Gizli set
 
-Setin en üstüne `"gizli": true` yazılırsa Jev (bulut servisi) hiç kurulmaz; ne
-terminalden ne web'den istek gider. Birleştirilen setlerden **biri** gizliyse
-tamamı gizli sayılır. Alan yoksa set gizli değildir ve Jev açıksa sorular ona gider.
+**Her set varsayılan olarak gizlidir:** Jev (bulut servisi) hiç kurulmaz, ne
+terminalden ne web'den istek gider. Diğer kollar çalışır. Sorular buluta
+gidebilirse veri dosyasının en üstüne açıkça yazın:
+
+```json
+{ "gizli": false, "sorular": [ ... ] }
+```
+
+Alan yoksa, yanlış yazıldıysa (`"Gizli"`) ya da değeri `false` değilse (`"false"`
+metni dahil) set gizli sayılır. Birleştirilen setlerin **hepsi** `false` demiyorsa
+tamamı gizlidir. Depodaki iki demo seti `"gizli": false`.
 
 #### Görselli soru
 
@@ -145,7 +154,8 @@ SYSTEMONE_VERISETI=veri/demo_gorsel_tr.json python -m karsilastir.kosu --motor s
 ```
 
 429 dönerse sebep anahtardaki `tpm_limit` olabilir: LiteLLM base64 görseli metin
-gibi sayar, büyük bir fotoğraf dakikalık sınırı tek başına aşabilir.
+gibi sayar, büyük bir fotoğraf dakikalık sınırı tek başına aşabilir. Denenen anahtarda
+2,2 MB'lık tek görsel (2400×1600) sorunsuz geçti ve 1,7 sn sürdü.
 
 ### Şık sırası ve uzmana gönderme
 

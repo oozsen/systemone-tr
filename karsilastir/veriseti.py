@@ -17,8 +17,9 @@ göredir. Sonraki bir sette aynı id tekrar ederse o soru `dosya_adı/id` olur.
 
 İsteğe bağlı iki alan:
 
-    "gizli": true          Setin tepesinde. Jev'e (bulut) hiçbir istek gitmez.
-                           Birleştirilen setlerden biri gizliyse tamamı gizlidir.
+    "gizli": false         Setin tepesinde. Jev'e (bulut) yalnız bu yazılıysa
+                           istek gider; alan yoksa set GİZLİ sayılır. Birleştirilen
+                           setlerin hepsi false demiyorsa tamamı gizlidir.
     "gorseller": ["a.png"] Soruda. Yollar veri dosyasının klasörüne göredir.
 
 Kendi benchmark'ın başka bir biçimdeyse `araclar/veriseti_aktar.py`'yi örnek al.
@@ -81,12 +82,25 @@ class Soru:
         }
 
 
+def _gizli_mi(ham):
+    """Set açıkça `"gizli": false` demiyorsa gizlidir.
+
+    Unutulan ya da yanlış yazılan alan veriyi buluta açmasın diye varsayılan
+    gizli. false yazılı olsa bile sette ya da bir soruda false olmayan başka bir
+    "gizli" alanı (büyük harfli yazım dahil) varsa set yine gizli sayılır.
+    """
+    if ham.get("gizli") is not False:
+        return True
+    return any(k.replace("İ", "i").strip().casefold() == "gizli" and deger is not False
+               for nesne in (ham, *ham["sorular"]) for k, deger in nesne.items())
+
+
 class VeriSeti:
     def __init__(self, ham):
         self.kaynak = ham.get("kaynak", "")
         self.not_ = ham.get("not", "")
         self.kapsam_disi = ham.get("kapsam_disi", {})
-        self.gizli = bool(ham.get("gizli"))
+        self.gizli = _gizli_mi(ham)
         self.sorular = [Soru(s) for s in ham["sorular"]]
 
     def __len__(self):
@@ -141,7 +155,7 @@ def yukle(yol=None):
         if ham.get("not"):
             birlesik["not"].append("%s: %s" % (ad, ham["not"]))
         birlesik["kapsam_disi"].update(ham.get("kapsam_disi", {}))
-        birlesik["gizli"] = birlesik["gizli"] or bool(ham.get("gizli"))
+        birlesik["gizli"] = birlesik["gizli"] or _gizli_mi(ham)
         for s in ham["sorular"]:
             if s["id"] in gorulen:
                 s = dict(s, id="%s/%s" % (ad, s["id"]))
