@@ -66,7 +66,9 @@ class Soru:
         return {
             "id": self.id, "kategori": self.kategori, "durum": self.durum,
             "talimat_tr": self.talimat_tr, "talimat_en": self.talimat_en,
-            "secenekler": self.secenekler, "dogru": self.dogru,
+            # Nesne değil liste: tarayıcı sayı olan anahtarları yeniden sıralar.
+            "secenekler": [list(cift) for cift in self.secenekler.items()],
+            "dogru": self.dogru,
             "donusum": self.donusum, "not": self.not_,
         }
 

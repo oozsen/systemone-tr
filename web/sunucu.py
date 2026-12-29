@@ -88,8 +88,12 @@ def sor(govde):
     """Tek soruyu seçili motorlara paralel sorar."""
     durum = (govde.get("durum") or "").strip()
     talimat = (govde.get("talimat") or "").strip()
-    ham = govde.get("secenekler") or {}
-    secenekler = {k.strip(): (v or "").strip() for k, v in ham.items() if k.strip()}
+    # Şıklar [[ad, açıklama], ...] olarak gelir. Nesne olsaydı tarayıcı sayı olan
+    # adları yeniden sıralardı; sıra harfleri (A/B/C) belirlediği için sonuç değişirdi.
+    ham = govde.get("secenekler") or []
+    if not isinstance(ham, list):
+        return 400, {"hata": "secenekler [[şık, açıklama], ...] biçiminde liste olmalı."}
+    secenekler = {ad.strip(): (ack or "").strip() for ad, ack in ham if ad.strip()}
 
     if not talimat:
         return 400, {"hata": "Soru metni boş olamaz."}
@@ -111,7 +115,7 @@ def sor(govde):
     return 200, {
         "durum": durum,
         "talimat": talimat,
-        "secenekler": secenekler,
+        "secenekler": [list(cift) for cift in secenekler.items()],
         "beklenen": govde.get("beklenen") or None,
         "kararlar": kararlar,
     }
