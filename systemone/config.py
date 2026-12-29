@@ -13,10 +13,8 @@ DEFAULTS = {
     # Yer tutucu. Gerçek adres .env'den gelir; doldurulmazsa transport
     # katmanı bunu fark edip anlaşılır bir hata verir (bkz. transport.py).
     "SYSTEMONE_BASE_URL": "http://SPARK_IP:4000/v1",
-    "SYSTEMONE_MODEL": "qwen3.8-27b",
-    "SYSTEMONE_CONTAINER": "vllm",
-    # Aynı ağ geçidinde servis edilen ikinci model. Karşılaştırmanın üçüncü kolu.
-    "SYSTEMONE_GEMMA_MODEL": "gemma4-26b",
+    "SYSTEMONE_MODEL": "qwen4-35b",
+    "SYSTEMONE_CONTAINER": "vllm-qwen4",
     "JEV_MODEL": "jev-latest",
     # "sahip/repo/alt_klasör": Türkçe için multilingual checkpoint.
     "LAYA_MODEL": "convaiinnovations/laya/multilingual",
@@ -62,7 +60,6 @@ def load(env_path=None):
         "base_url": get("SYSTEMONE_BASE_URL", DEFAULTS["SYSTEMONE_BASE_URL"]),
         "model": get("SYSTEMONE_MODEL", DEFAULTS["SYSTEMONE_MODEL"]),
         "container": get("SYSTEMONE_CONTAINER", DEFAULTS["SYSTEMONE_CONTAINER"]),
-        "gemma_model": get("SYSTEMONE_GEMMA_MODEL", DEFAULTS["SYSTEMONE_GEMMA_MODEL"]),
         # Karşılaştırmanın Jev kolu. Yoksa None; çağıran taraf tek kolla devam eder.
         "typesafe_api_key": get("TYPESAFE_API_KEY"),
         "jev_model": get("JEV_MODEL", DEFAULTS["JEV_MODEL"]),

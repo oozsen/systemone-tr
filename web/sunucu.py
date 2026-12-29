@@ -1,8 +1,8 @@
-"""Jev, Qwen, Gemma, Laya ve clef-flash'ı tarayıcıdan yan yana koşturur.
+"""Jev, Qwen4, Laya ve clef-flash'ı tarayıcıdan yan yana koşturur.
 
     python web/sunucu.py                 # http://127.0.0.1:8100
     python web/sunucu.py --port 9000
-    python web/sunucu.py --motor spark --motor gemma   # Jev'i atla
+    python web/sunucu.py --motor spark      # yalnız Qwen4
 
 İki şey yapar:
 
@@ -29,6 +29,7 @@ sys.path.insert(0, KOK)
 
 from karsilastir import ClefMotoru, JevMotoru, LayaMotoru, MotorHatasi, SparkMotoru, veriseti  # noqa: E402
 from karsilastir import rapor  # noqa: E402
+from karsilastir.motor import MUSE_DEVRE_DISI  # noqa: E402
 from systemone import load_config  # noqa: E402
 
 ARAYUZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arayuz.html")
@@ -61,19 +62,16 @@ def motorlari_kur(cfg, istenen):
         except MotorHatasi as e:
             ACILIS_NOTU.append("clef devre dışı — %s" % e)
 
-    # Spark kolları aynı ağ geçidini, farklı modelleri kullanır.
-    for ad, model_anahtari in (("spark", "model"), ("gemma", "gemma_model")):
-        if ad not in istenen:
-            continue
-        if not cfg["api_key"]:
-            ACILIS_NOTU.append(
-                "%s devre dışı — SYSTEMONE_API_KEY yok (.env: %s)" % (ad, cfg["env_path"]))
-            continue
+    if "spark" in istenen:
         try:
-            motorlar[ad] = SparkMotoru(
-                cfg["base_url"], cfg["api_key"], cfg[model_anahtari], ad=ad)
+            if not cfg["api_key"]:
+                raise MotorHatasi("SYSTEMONE_API_KEY yok (.env: %s)" % cfg["env_path"])
+            motorlar["spark"] = SparkMotoru(cfg["base_url"], cfg["api_key"], cfg["model"])
         except MotorHatasi as e:
-            ACILIS_NOTU.append("%s devre dışı — %s" % (ad, e))
+            ACILIS_NOTU.append("spark devre dışı — %s" % e)
+
+    if "muse" in istenen:
+        ACILIS_NOTU.append("muse devre dışı — %s" % MUSE_DEVRE_DISI)
 
     return motorlar
 
@@ -169,8 +167,7 @@ def acilis():
     return {
         "motorlar": [
             {"ad": m, "etiket": {"jev": "Jev (typesafe.ai)",
-                                 "spark": "Spark / Qwen",
-                                 "gemma": "Spark / Gemma",
+                                 "spark": "Spark / Qwen4",
                                  "laya": "Laya (yerel)",
                                  "clef": "Spark / clef-flash"}.get(m, m),
              "model": getattr(MOTORLAR[m], "model", "")}
@@ -249,7 +246,7 @@ def main():
     ap = argparse.ArgumentParser(description="Jev / Spark karşılaştırma arayüzü")
     ap.add_argument("--port", type=int, default=8100)
     ap.add_argument("--adres", default="127.0.0.1")
-    ap.add_argument("--motor", action="append", choices=["jev", "spark", "gemma", "laya", "clef"],
+    ap.add_argument("--motor", action="append", choices=["jev", "spark", "muse", "laya", "clef"],
                     help="yalnız bu motor(lar); tekrarlanabilir. Varsayılan: hepsi")
     args = ap.parse_args()
 
@@ -261,7 +258,7 @@ def main():
                 pass
 
     VERI = veriseti.yukle()
-    MOTORLAR = motorlari_kur(load_config(), args.motor or ["jev", "spark", "gemma", "laya", "clef"])
+    MOTORLAR = motorlari_kur(load_config(), args.motor or ["jev", "spark", "muse", "laya", "clef"])
 
     print("%d soru yüklendi (%s)" % (len(VERI), VERI.kaynak))
     for ad, m in MOTORLAR.items():

@@ -70,7 +70,7 @@ class DockerTransport:
     üstünden bile en kısa yol konteynerin içinden curl'lemektir.
     """
 
-    def __init__(self, container="vllm", timeout=120.0):
+    def __init__(self, container="vllm-qwen4", timeout=120.0):
         self.container = container
         self.timeout = timeout
 

@@ -81,7 +81,7 @@ def build_body(model, messages):
         "temperature": 0,
         "logprobs": True,
         "top_logprobs": TOP_LOGPROBS,
-        # Qwen3.8 düşünme modu AÇIK gelir. Kapatılmazsa ilk token bir düşünme
+        # Qwen'de düşünme modu istekle kapatılır. Açık kalırsa ilk token bir düşünme
         # token'ı olur ve tek-token okuması anlamını yitirir. LiteLLM'in bu alanı
         # geçirdiği ölçüldü (aksi halde hiç harf bulunamazdı).
         "chat_template_kwargs": {"enable_thinking": False},

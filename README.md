@@ -4,14 +4,14 @@ Mevcut vLLM'den **tipli karar okuması** — Türkçe odaklı, sisteme dokunmada
 
 Model cevabı yazmaz; biz yazmadan önce seçeneklerin logit'lerini okuruz. Jev /
 SemIf'in "direct typed logits" deseni, DGX Spark'ta zaten servis edilen
-Qwen3.8-27B ve Gemma4-26B üzerine. Veri makineden çıkmaz, karar başına ek ücret
+Qwen4-35B üzerine. Veri makineden çıkmaz, karar başına ek ücret
 yoktur, sunucuda tek bir ayar değişmez.
 
 ```python
 from systemone import LiteLLMTransport, questions, score
 
 t = LiteLLMTransport("http://SPARK_IP:4000/v1", api_key="sk-...")
-d = score(t, "qwen3.8-27b", "Faturamda iki kez ücret alınmış.", questions.departman())
+d = score(t, "qwen4-35b", "Faturamda iki kez ücret alınmış.", questions.departman())
 d.label          # 'faturalama'
 d.confidence     # 0.993
 d.probabilities  # {'faturalama': 0.9990, 'teknik': 0.0005, ...}
@@ -33,12 +33,12 @@ Bunun için açık ağırlıklı bir Jev sürümü beklemeye gerek yok. **Mekani
 modele özel değil.** Zaten servis ettiğiniz herhangi bir modele `max_tokens=1`
 ve `logprobs` göndermek yeterli; sunucuda tek bir ayar değiştirmeden, veriyi
 makineden çıkarmadan, karar başına ek ücret ödemeden çalışır. Bu depo bunu
-DGX Spark'taki Qwen3.8-27B ve Gemma4-26B üzerinde gösteriyor.
+DGX Spark'taki Qwen4-35B üzerinde gösteriyor.
 
 **Ama "yerel" otomatik olarak "aynı derecede iyi" demek değil.** Jev tipli ve
 kalibre kararlar için eğitilmiş; genel bir sohbet modeli değil. Kendi
-ölçümümüzde fark modele göre ciddi biçimde değişiyor: Qwen'in güveni doğruyu
-yanlıştan iyi ayırıyor, Gemma'nınki neredeyse hiç ayırmıyor (aşağıdaki tablo).
+ölçümümüzde (eski modellerle) fark modele göre ciddi biçimde değişti: Qwen3.8'in güveni doğruyu
+yanlıştan iyi ayırıyordu, Gemma4'ünki neredeyse hiç ayırmıyordu (aşağıdaki tablo).
 Kazandığınız şey gizlilik ve marjinal maliyetin sıfırlanması; ödediğiniz bedel,
 kalibrasyonu kendi modelinizde **kendinizin ölçmek zorunda olması.** Bu depodaki
 düzeneğin asıl işi de bu ölçümü yapmak.
@@ -63,18 +63,18 @@ python run_demo.py --docker
 
 ## Karşılaştırmalı arayüz
 
-Aynı Türkçe benchmark sorusunu beş motora birden sorar ve dağılımları yan yana
+Aynı Türkçe benchmark sorusunu açık olan motorlara birden sorar ve dağılımları yan yana
 gösterir:
 
 | kol | nedir | nasıl okunur |
 |---|---|---|
 | `jev` | typesafe.ai System One | tipli cevabı API döndürür |
-| `spark` | DGX Spark / Qwen3.8-27B-FP8 | cevap yazılmadan logit okunur |
-| `gemma` | DGX Spark / Gemma4-26B | cevap yazılmadan logit okunur |
+| `spark` | DGX Spark / Qwen4-35B (NVFP4) | cevap yazılmadan logit okunur |
+| `muse` | DGX Spark / Muse Glimmer 1.5 | **devre dışı** — olasılığı güven olarak okunamıyor ([neden](#muse-kolu-neden-kapalı)) |
 | `laya` | [Laya](https://github.com/NandhaKishorM/laya) multilingual (mmBERT, 322M) | bu makinede, tek ileri geçişte tipli cevap |
 | `clef` | DGX Spark / [clef-flash](https://huggingface.co/Cloudflare/clef-flash) (Qwen 3.5-9B + şema başlığı) | tek ileri geçişte tipli cevap, Jev'le aynı gövde |
 
-İki Spark kolu aynı LiteLLM ağ geçidini, farklı modelleri kullanır. Laya bir LLM
+Laya bir LLM
 değil, açık ağırlıklı (Apache 2.0) bir encoder karar modeli; vLLM'e değil bu
 sürece yüklenir. İsteğe bağlı bağımlılıktır (`pip install laya`, torch getirir);
 kurulu değilse kol devre dışı kalır, depo yine bağımlılıksız çalışır.
@@ -84,7 +84,7 @@ kullanmadan önce Spark'ta `~/clef-flash/baslat.sh` (bellek bekçisini de o baş
 `docker start` bekçisiz açar), bitince `docker stop clef-flash`.
 Adresi `CLEF_URL`. Konteyner kapalıyken kol yine görünür, istekler "bağlanılamadı"
 hatasıyla döner; sunucuyu yeniden başlatmaya gerek yok. Güven alanı seçilen şıkkın
-olasılığıdır (`max p`), Spark ve Laya kollarındaki entropi tabanlı güven değil.
+olasılığıdır (`max p`), Qwen4 ve Laya kollarındaki entropi tabanlı güven değil.
 Konteynerin kurulumu, yükleyicisi ve bellek bekçisi [`spark/clef-flash/`](spark/clef-flash/README.md)
 klasöründe.
 
@@ -94,8 +94,8 @@ python web/sunucu.py     # http://127.0.0.1:8100
 ```
 
 Anahtarı olmayan ya da servis edilmeyen kol devre dışı kalır, sayfa yine açılır.
-`--motor spark --motor gemma` ile baştan alt küme de seçilebilir (Jev'e para
-harcamadan koşmak için işe yarar).
+`--motor spark` ile baştan alt küme de seçilebilir (Jev'e para harcamadan koşmak
+için işe yarar).
 
 İki görünüm var: **tek soru** (dağılımlar aynı satırlarda hizalı) ve **tüm set**
 (setin tamamı; doğruluk, kalibrasyon, gecikme ve motorların ayrıştığı sorular).
@@ -104,7 +104,7 @@ Aynı raporu terminalden almak için `python -m karsilastir.kosu`.
 ### Soru seti
 
 Depoda **`veri/demo_tr.json`** var: on soruluk, bu depo için sıfırdan yazılmış bir
-demo seti. Düzeneğin ayakta olduğunu ve üç motorun yan yana okunabildiğini
+demo seti. Düzeneğin ayakta olduğunu ve motorların yan yana okunabildiğini
 gösterir — **doğruluk ölçmez.**
 
 Kendi setinizi bağlamak için aynı şemada bir JSON yazıp gösterin:
@@ -126,7 +126,40 @@ Kendi benchmark'ınız başka biçimdeyse `araclar/veriseti_aktar.py` dönüşt�
 betiğine örnektir. `veri/*.json` (demo hariç) bilinçli olarak gitignore'da:
 telifi belirsiz ya da özel veri kazara commit edilmesin.
 
-### Ölçülenler (22.09.2026, kol tr-q)
+### Ölçülenler — Qwen4 (29.12.2026, kol tr-q)
+
+Qwen4-35B NVFP4, LiteLLM üzerinden LAN'dan, yalnız bu kol koşarken:
+
+| | Qwen4 |
+|---|---|
+| Demo seti (depoda) | 10/10, medyan 138 ms |
+| Demo + özel 19 soru | 26/29 (%89,7), medyan 133 ms |
+| Güven farkı (doğrularda − yanlışlarda, 29 soru) | +0,521 (yalnız 3 yanlış var) |
+| Tekrarlanabilirlik | demo + duman testi, 15 soru × 5: ilk 20 olasılık altı ondalığa kadar aynı |
+
+Sunucuda MTP (spekülatif üretim) açık; `max_tokens=1` okumasını bozmadı. İlk token
+75 isteğin 75'inde bir şık harfiydi. Dağılım çok tepeli: demo setinde 10 kararın
+9'unda güven ≥ 0,99.
+
+#### Muse kolu neden kapalı
+
+`muse-glimmer-1.5` düşünmeyi kapatmaya izin vermiyor (en düşük seviye
+`reasoning_effort: low`), dolayısıyla ilk token cevap değil düşünmedir ve
+`max_tokens=1` ile okunamaz. Düşünme bittikten sonraki cevap harfinin olasılığı
+29.12.2026'da denendi (demo 10 soru × 5, özel 19 soru × 3 = 107 istek):
+
+* Harfin yeri her seferinde bulundu (107/107); demo setinde 50/50 doğru.
+* **Olasılık bilgi taşımıyor:** 107 okumanın hepsinde ≥ 0,9999 — 5 yanlış cevapta da.
+  Karar düşünme metninde veriliyor, son pozisyon onu yalnız kopyalıyor.
+* Bir soruda ilk tekrar A, sonraki ikisi E dedi; ikisi de ~1,0 olasılıkla.
+* Karar başına medyan 1,3–1,5 sn, en yavaşı 12,5 sn (Qwen4'te ~0,14 sn).
+
+Bu depo güveni okumak için var; hep 1,0 diyen bir kol karşılaştırmayı yanıltırdı.
+
+### Ölçülenler — eski modellerle (22.09.2026, kol tr-q)
+
+> Bu bölümdeki Qwen3.8 ve Gemma4 artık Spark'ta servis edilmiyor; `gemma` kolu
+> kaldırıldı. Sayılar kayıt olarak duruyor, bugünkü kolları anlatmaz.
 
 Aşağıdaki sayılar **paylaşılmayan özel bir 19 soruluk Türkçe sette** ölçüldü; o
 set telif durumu netleşmediği için depoya girmiyor. Yani bu tablo bu repodan
@@ -170,7 +203,7 @@ yanlış güven farkı iki buçuk katı. **Gemma'yı seçmek hızı alıp triyaj
 * **19 soru bir ölçüm değildir.** Held-out bölünmüş değil, 12 soru açık uçludan
   çoktan seçmeliye dönüştürülmüş, ve iki kategori tek soruyla temsil ediliyor.
 
-#### Laya (28.09.2026, aynı 19 soru, ayrı koşum)
+### Ölçülenler — Laya (28.09.2026, aynı 19 soru, ayrı koşum)
 
 Laya 0.3.5, `convaiinnovations/laya/multilingual`, Windows'ta CPU'da:
 
@@ -231,8 +264,8 @@ deterministiktir: aynı soruyu üç kez sorduk, altı ondalığa kadar aynı ç�
 **Kurtarılan şey bir ihtimal, kesinlik değil.** Dağılımın tepeli olması modelin
 haklı olduğunu göstermez, yalnız kararsız olmadığını gösterir. Bu ikisinin
 birbirini ne kadar tuttuğu ölçülmesi gereken ayrı bir şeydir — kalibrasyon
-tablosunun varlık sebebi bu. Demo setindeki `mantik_kalem` sorusu tam da bunu
-gösteriyor: Gemma `1.00` güvenle yanlış cevap veriyor.
+tablosunun varlık sebebi bu. Demo setindeki `mantik_kalem` sorusu bunu
+eski modellerle göstermişti: Gemma4 `1.00` güvenle yanlış cevap veriyordu.
 
 ### Sunucuda hiçbir ayar değişmiyor
 
@@ -243,15 +276,17 @@ ve `temperature=0` göndermek okumayı değiştirmez.
 `--max-logprobs` varsayılanı ise 20 — ve buradaki incelik önemli: dönen liste
 **tüm kelime dağarcığının** top-20'sidir, sizin seçenek kümenizin değil. Prompt
 genelde harfleri tepeye taşır, ama model çok tepeliyse rakip harfler pencereye
-hiç girmeyebilir. Gemma'da tam olarak bu oluyor. O durumda dağılım ölçülmüş
+hiç girmeyebilir. Eski modellerden Gemma4'te tam olarak bu oluyordu. O durumda dağılım ölçülmüş
 değil, pencere tarafından kırpılmıştır; kod bunu `missing` / `pencerede` ile
 raporlar ve arayüz açıkça işaretler. Pencere büyütülemiyor: 20'den fazlası 400
 döndürür.
 
-Aynı gövde iki modelde de çalışıyor. Qwen3.8 düşünme modu açık geldiği için
-`chat_template_kwargs={"enable_thinking": false}` gönderiliyor; **Gemma bu alanı
-sessizce yok sayıyor** (varken de yokken de ilk token doğrudan harf geliyor,
-ölçüldü), dolayısıyla gövdeyi modele göre dallandırmaya gerek yok.
+Düşünme modu açıkken ilk token cevap olmaz; bu yüzden her istekte
+`chat_template_kwargs={"enable_thinking": false}` gönderiliyor. Düşünmesi
+kapatılamayan modeller bu yolla okunamaz ([Muse](#muse-kolu-neden-kapalı)).
+
+Yalnız **tek harften oluşan** tokenlar şık sayılır (`A`, ` A`, `A)`, `**A`).
+`Cevap` C'ye, `Bu` B'ye yazılmaz.
 
 Güven skoru `1 - H(p)/log k` — Laya'nın `confidence_from_probs` fonksiyonuyla birebir
 aynı formül, böylece iki yaklaşımın sayıları karşılaştırılabilir kalır.
@@ -263,7 +298,9 @@ alanında raporlanır. Bulunanlar üzerinden normalize etmek güveni sahte biçi
 yükseltirdi — iki seçenek kaybolduğunda entropi `log 2` ile bölünür, tek seçenek
 kalırsa güven `1.0`'a fırlardı.
 
-## Ölçülenler — `departman` duman testi (22.09.2026)
+## Ölçülenler — `departman` duman testi, eski modelle (22.09.2026)
+
+Qwen4 ile 29.12.2026'da: 5/5, ~135 ms/karar, güvenler 0,974 – 1,000. Eski ölçüm:
 
 Qwen3.8-27B-FP8, LiteLLM üzerinden LAN'dan, 4 seçenekli `departman` sorusu.
 Bu yalnız yöntemin ayakta olduğunu gösterir; asıl benchmark sayıları yukarıdaki
@@ -296,7 +333,7 @@ Bunlar bilinmiyor, tahmin edilmemeli:
   ister; ölçülmeden eklenmeyecek. Bu yüzden kaynak veri setindeki 2 noul seti
   aktarılmadı — karşılaştırılacak ikinci taraf yok.
 
-Kalibrasyon artık tamamen bilinmeyen değil: 19 soruluk sette her iki motorda da
+Kalibrasyon artık tamamen bilinmeyen değil: 19 soruluk sette (eski modellerle) her iki motorda da
 `güven ≥ 0.90` kovasında hata çıkmadı ve hatalar `< 0.70`'te toplandı. Bu, eşiklemenin
 çalıştığına dair ilk kanıt — ama 19 soruluk bir kanıt.
 
@@ -315,6 +352,7 @@ karsilastir/      motorlar tek arayüzde: motor.py, rapor.py, veriseti.py, kosu.
 web/              sunucu.py + arayuz.html — yan yana karşılaştırma
 veri/             demo_tr.json — on soruluk demo seti (özgün, MIT)
 araclar/          veriseti_aktar.py — kendi setini bu şemaya çeviren örnek betik
+testler/          ağsız testler: python -m unittest discover -s testler
 run_demo.py       departman duman testi
 ```
 

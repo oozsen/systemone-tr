@@ -288,7 +288,7 @@ class ClefMotoru:
         başlatmadan konteyner açılınca çalışmaya başlar.
       * Güven alanı modelin kendi seçtiği şıkkın olasılığı (`max p`), Spark ve
         Laya kollarındaki `1 - H(p)/log k` değil. Yalnız kendi içinde okunur.
-      * GPU'yu Qwen ve Gemma'yla paylaşır; paralel koşumda gecikme çekişmelidir.
+      * GPU'yu Spark'taki diğer modellerle paylaşır; paralel koşumda gecikme çekişmelidir.
     """
 
     ad = "clef"
@@ -353,6 +353,17 @@ class ClefMotoru:
 # ------------------------------------------------------------------------- Spark
 
 
+# `muse` kolu (muse-glimmer-1.5) bilinçli olarak kapalı. 29.12.2026'da denendi:
+# düşünme bittikten sonraki cevap harfi bulunabiliyor (29 soruda 107/107 okuma),
+# ama harfin olasılığı her okumada >= 0.9999, yanlış cevaplarda da. Karar düşünme
+# metninde verilmiş oluyor; son pozisyon onu yalnız kopyalıyor. Aynı soruda bir
+# tekrarda A, diğerinde E ~1.0 ile geldi.
+MUSE_DEVRE_DISI = (
+    "muse-glimmer-1.5'in düşünmesi kapatılamıyor; cevap harfinin olasılığı düşünmeden "
+    "sonra hep ~1.0 çıkıyor (yanlışlarda da), güven olarak okunamaz. Ayrıntı: README."
+)
+
+
 class SparkMotoru:
     """DGX Spark'taki vLLM, LiteLLM ağ geçidi üzerinden (systemone.score).
 
@@ -366,9 +377,9 @@ class SparkMotoru:
         `karar(..., ters=True)` aynı soruyu ters sırayla sorar; iki okuma
         ayrışıyorsa okunan şey içerik değil konumdur.
 
-    Aynı ağ geçidinde birden çok model servis ediliyor (qwen3.8-27b, gemma4-26b);
-    `ad` bu yüzden parametre: her model kendi motoru olarak görünür ve sonuçlar
-    ayrı sütunlarda toplanır.
+    Aynı ağ geçidinde birden çok model servis edilebilir; `ad` bu yüzden
+    parametre: her model kendi motoru olarak görünür ve sonuçlar ayrı sütunlarda
+    toplanır. Düşünmesi kapatılamayan modeller bu yolla okunamaz (MUSE_DEVRE_DISI).
     """
 
     def __init__(self, base_url, api_key, model, ad="spark", timeout=60.0):
