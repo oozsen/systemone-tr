@@ -19,8 +19,15 @@ değerlendirilir.
 """
 import statistics
 
+from systemone.scorer import confidence_from_probs
+
+from .motor import HARF_KUTLESI_ALT_SINIR, Karar
+
 # Kalibrasyon kovaları. Üst sınır dışlayıcı; en üsttekinde 1.0 da kapsansın diye 1.01.
 KOVALAR = [("≥ 0.90", 0.90, 1.01), ("0.70 – 0.90", 0.70, 0.90), ("< 0.70", 0.0, 0.70)]
+
+# "Güven bunun altındaysa uzmana gönder" eşikleri.
+ESIKLER = (0.70, 0.80, 0.90, 0.95)
 
 
 class Sonuc:
@@ -59,11 +66,17 @@ def ozet(sonuclar):
     # yaklaştıkça kalibrasyon tablosu anlamını yitirir: kovalar dolu görünür
     # ama içindeki güven "model emin" değil "rakipleri göremedik" demektir.
     olculmeyen = sum(1 for s in sonuclar if not s.karar.guven_olculdu)
+    kutleler = [s.karar.harf_kutlesi for s in sonuclar if s.karar.harf_kutlesi is not None]
     return {
         "n": len(sonuclar),
         "dogru": sum(s.dogru for s in sonuclar),
         "oran": _oran(sonuclar),
         "guven_olculmeyen": olculmeyen,
+        # Şık harflerinin ham toplam olasılığı; None = motor logit okumuyor.
+        "harf_kutlesi_medyan": statistics.median(kutleler) if kutleler else None,
+        "harf_kutlesi_min": min(kutleler) if kutleler else None,
+        "harf_kutlesi_dusuk": [s.soru_id for s in sonuclar if s.karar.harf_kutlesi is not None
+                               and s.karar.harf_kutlesi < HARF_KUTLESI_ALT_SINIR],
         "gecikme_medyan": statistics.median(gecikmeler),
         "gecikme_max": max(gecikmeler),
         # None = ölçülmüyor (Spark kendi donanımımızda; marjinal ücreti yok).
@@ -131,6 +144,63 @@ def kalibrasyon(motor_sonuclari):
     return {"kovalar": kovalar, "ayrisma": ayrisma}
 
 
+def uzman_tablosu(motor_sonuclari):
+    """Eşik başına: kaç karar uzmana gider, kaç yanlış yakalanır, kaçı kaçar.
+
+    Kural `güven < eşik ise uzmana`. Eşik bu setin kendisinde denendiği için
+    tablo iyimserdir; eşiği seçip aynı sette başarısını ilan etmek olmaz.
+    """
+    satirlar = []
+    for esik in ESIKLER:
+        hucreler = {}
+        for motor, sonuclar in motor_sonuclari.items():
+            uzman = [s for s in sonuclar if s.karar.guven < esik]
+            yanlis = sum(not s.dogru for s in sonuclar)
+            yakalanan = sum(not s.dogru for s in uzman)
+            hucreler[motor] = {"n": len(sonuclar), "uzmana": len(uzman), "yanlis": yanlis,
+                               "yakalanan": yakalanan, "kalan": yanlis - yakalanan}
+        satirlar.append({"esik": esik, "hucreler": hucreler})
+    return satirlar
+
+
+def ortala(soru, duz, ters, kol):
+    """Düz ve ters sıradaki iki kararın ortalama olasılığıyla verilen karar.
+
+    Güven her motorda `1 - H(p)/log k` ile yeniden hesaplanır.
+    """
+    ort = {ad: (p + ters.olasiliklar[ad]) / 2 for ad, p in duz.olasiliklar.items()}
+
+    def en_az(alan):
+        d = [getattr(k, alan) for k in (duz, ters) if getattr(k, alan) is not None]
+        return min(d) if d else None
+
+    return Sonuc(soru, Karar(
+        motor=duz.motor, etiket=max(ort, key=ort.get), olasiliklar=ort,
+        guven=confidence_from_probs(ort), gecikme_ms=duz.gecikme_ms + ters.gecikme_ms,
+        model=duz.model, pencerede=en_az("pencerede"), harf_kutlesi=en_az("harf_kutlesi")), kol)
+
+
+def sira_karsilastirma(ciftler):
+    """[(düz, ters, ortalama)] Sonuc üçlüleri -> şık sırasının etkisi."""
+    satirlar = [{
+        "soru_id": d.soru_id, "beklenen": d.beklenen,
+        "duz": d.karar.etiket, "ters": t.karar.etiket, "ortalama": o.karar.etiket,
+        "duz_guven": d.karar.guven, "ters_guven": t.karar.guven,
+        "ortalama_guven": o.karar.guven,
+        "fark": t.karar.guven - d.karar.guven,
+        "degisti": d.karar.etiket != t.karar.etiket,
+    } for d, t, o in ciftler]
+    return {
+        "n": len(satirlar),
+        "degisen": sum(s["degisti"] for s in satirlar),
+        "dogru": {ad: sum(u[i].dogru for u in ciftler)
+                  for i, ad in enumerate(("duz", "ters", "ortalama"))},
+        "ortalama_mutlak_fark": (statistics.mean(abs(s["fark"]) for s in satirlar)
+                                 if satirlar else None),
+        "satirlar": sorted(satirlar, key=lambda s: (not s["degisti"], -abs(s["fark"]))),
+    }
+
+
 def anlasmazlik(motor_sonuclari):
     """Motorların ayrıştığı sorular -- bakılmaya en değer olanlar.
 
@@ -168,5 +238,6 @@ def tam_rapor(motor_sonuclari):
         "kategori": kategori_tablosu(motor_sonuclari),
         "donusum": donusum_tablosu(motor_sonuclari),
         "kalibrasyon": kalibrasyon(motor_sonuclari),
+        "uzman": uzman_tablosu(motor_sonuclari),
         "anlasmazlik": anlasmazlik(motor_sonuclari),
     }

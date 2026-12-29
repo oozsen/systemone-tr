@@ -1,6 +1,7 @@
 {
+  "gizli": false,
   "kaynak": "bu depo için sıfırdan yazıldı",
-  "not": "DEMO SETİ — BİR BENCHMARK DEĞİLDİR. On soru, düzeneğin ayakta olduğunu ve üç motorun yan yana okunabildiğini göstermek için var. Üçüncü taraf metni içermez, bu depoyla aynı lisans altındadır. Doğruluk ölçmek isteyen kendi setini bağlamalı: aynı şemada bir JSON yazıp SYSTEMONE_VERISETI ile göster, ya da araclar/veriseti_aktar.py ile kendi kaynağından üret.",
+  "not": "DEMO SETİ — BİR BENCHMARK DEĞİLDİR. On soru, düzeneğin ayakta olduğunu ve motorların yan yana okunabildiğini göstermek için var. Üçüncü taraf metni içermez, bu depoyla aynı lisans altındadır. Doğruluk ölçmek isteyen kendi setini bağlamalı: aynı şemada bir JSON yazıp SYSTEMONE_VERISETI ile göster, ya da araclar/veriseti_aktar.py ile kendi kaynağından üret. Doğru şıkların yeri dengelendi (A 3, B 3, C 2, D 2); sırayı değiştirirsen sonuçlar da değişebilir.",
   "kapsam_disi": {
     "uretim_gorevleri": "Metin/kod üretmek isteyen sorular bu yöntemle ölçülemez: model cevap yazmaz, yalnız verilen şıklar arasından seçer.",
     "acik_uclu": "Şıksız sorular da ölçülemez; şık üretmek ölçülen şeyi 'üretebiliyor mu'dan 'ayırt edebiliyor mu'ya çevirir."
@@ -14,10 +15,10 @@
       "talimat_tr": "Bu destek talebi hangi departmanı ilgilendirir?",
       "talimat_en": "Which department should handle this support request?",
       "secenekler": {
-        "faturalama": "faturalar, ödemeler, iadeler",
-        "teknik": "hatalar, kesintiler, sistem sorunları",
+        "diğer": "diğer her şey",
         "satış": "fiyatlandırma, yeni sözleşmeler",
-        "diğer": "diğer her şey"
+        "teknik": "hatalar, kesintiler, sistem sorunları",
+        "faturalama": "faturalar, ödemeler, iadeler"
       },
       "dogru": "faturalama",
       "donusum": "aynen",
@@ -30,10 +31,10 @@
       "talimat_tr": "Bu destek talebi hangi departmanı ilgilendirir?",
       "talimat_en": "Which department should handle this support request?",
       "secenekler": {
-        "faturalama": "faturalar, ödemeler, iadeler",
-        "teknik": "hatalar, kesintiler, sistem sorunları",
         "satış": "fiyatlandırma, yeni sözleşmeler",
-        "diğer": "diğer her şey"
+        "teknik": "hatalar, kesintiler, sistem sorunları",
+        "diğer": "diğer her şey",
+        "faturalama": "faturalar, ödemeler, iadeler"
       },
       "dogru": "teknik",
       "donusum": "aynen",
@@ -46,9 +47,9 @@
       "talimat_tr": "Bu destek talebi hangi departmanı ilgilendirir?",
       "talimat_en": "Which department should handle this support request?",
       "secenekler": {
+        "satış": "fiyatlandırma, yeni sözleşmeler",
         "faturalama": "faturalar, ödemeler, iadeler",
         "teknik": "hatalar, kesintiler, sistem sorunları",
-        "satış": "fiyatlandırma, yeni sözleşmeler",
         "diğer": "diğer her şey"
       },
       "dogru": "faturalama",
@@ -62,10 +63,10 @@
       "talimat_tr": "Bu destek talebi hangi departmanı ilgilendirir?",
       "talimat_en": "Which department should handle this support request?",
       "secenekler": {
-        "faturalama": "faturalar, ödemeler, iadeler",
+        "diğer": "diğer her şey",
         "teknik": "hatalar, kesintiler, sistem sorunları",
         "satış": "fiyatlandırma, yeni sözleşmeler",
-        "diğer": "diğer her şey"
+        "faturalama": "faturalar, ödemeler, iadeler"
       },
       "dogru": "teknik",
       "donusum": "aynen",
@@ -78,9 +79,9 @@
       "talimat_tr": "Bu talebin aciliyeti ne kadar?",
       "talimat_en": "How urgent is this request?",
       "secenekler": {
+        "yüksek": "kritik son tarih veya engelleyici sorun",
         "düşük": "acil değil, beklemeye tahammülü var",
-        "orta": "yakın zamanda ilgilenilmeli",
-        "yüksek": "kritik son tarih veya engelleyici sorun"
+        "orta": "yakın zamanda ilgilenilmeli"
       },
       "dogru": "yüksek",
       "donusum": "aynen",
@@ -93,9 +94,9 @@
       "talimat_tr": "Bu talebin aciliyeti ne kadar?",
       "talimat_en": "How urgent is this request?",
       "secenekler": {
-        "düşük": "acil değil, beklemeye tahammülü var",
+        "yüksek": "kritik son tarih veya engelleyici sorun",
         "orta": "yakın zamanda ilgilenilmeli",
-        "yüksek": "kritik son tarih veya engelleyici sorun"
+        "düşük": "acil değil, beklemeye tahammülü var"
       },
       "dogru": "düşük",
       "donusum": "aynen",
@@ -108,10 +109,10 @@
       "talimat_tr": "`state` içindeki cümlede geçen 'savsakladı' sözcüğünün anlamca en yakın karşılığı hangisidir?",
       "talimat_en": "Which option is closest in meaning to the word 'savsakladı' in the sentence in `state`?",
       "secenekler": {
-        "ihmal etti": "",
-        "hızlandırdı": "",
         "devretti": "",
-        "tamamladı": ""
+        "tamamladı": "",
+        "hızlandırdı": "",
+        "ihmal etti": ""
       },
       "dogru": "ihmal etti",
       "donusum": "aynen",
@@ -125,9 +126,9 @@
       "talimat_en": "Which word is spelled correctly in Turkish?",
       "secenekler": {
         "herkes": "",
+        "yanlız": "",
         "herkez": "",
-        "yalnış": "",
-        "yanlız": ""
+        "yalnış": ""
       },
       "dogru": "herkes",
       "donusum": "aynen",
@@ -142,8 +143,8 @@
       "secenekler": {
         "8": "",
         "4": "",
-        "12": "",
-        "16": ""
+        "16": "",
+        "12": ""
       },
       "dogru": "8",
       "donusum": "aynen",
@@ -156,9 +157,9 @@
       "talimat_tr": "Dördü arasında en kısa olan kimdir?",
       "talimat_en": "Who is the shortest of the four?",
       "secenekler": {
-        "Deniz": "",
-        "Can": "",
         "Veli": "",
+        "Can": "",
+        "Deniz": "",
         "Ali": ""
       },
       "dogru": "Deniz",

@@ -267,6 +267,11 @@ fetch("/api/acilis").then(r => r.json()).then(d => {
     const opt = document.createElement("option");
     opt.value = o.id;
     opt.textContent = `[${o.kategori}] ${o.id}${o.donusum === "cevrildi" ? " ·dönüştürülmüş" : ""}`;
+    // Form görsel taşımıyor; soruyu görselsiz sormak yanıltıcı olur.
+    if (o.gorseller.length) {
+      opt.disabled = true;
+      opt.textContent += " ·görselli (yalnız tüm set)";
+    }
     $("#ornek").append(opt);
   }
 
@@ -485,6 +490,8 @@ function cizSet(d) {
       <div class="kazanan">${o.dogru}/${o.n} <span style="font-size:13px;color:var(--text-2);font-weight:400">${yuzde(o.oran)}</span></div>
       <div class="motor-alt">gecikme medyan ${Math.round(o.gecikme_medyan)} ms ·
         en yavaş ${Math.round(o.gecikme_max)} ms · ücret ${esc(ucret)}${
+        o.harf_kutlesi_min == null ? "" : `<br>şık harflerinin toplam olasılığı: en düşük ${o.harf_kutlesi_min.toFixed(3)}`}${
+        (o.harf_kutlesi_dusuk || []).length ? `<br><span class="hata">0,50 altında: ${esc(o.harf_kutlesi_dusuk.join(", "))}</span>` : ""}${
         o.guven_olculmeyen ? `<br><span class="hata">${o.guven_olculmeyen}/${o.n} yargıda güven ölçülemedi</span>` : ""}</div>
     </div>`;
   }).join("");
@@ -542,10 +549,19 @@ function cizSet(d) {
   const hatalar = d.hatalar.length ? `<div class="notlar">${d.hatalar.map(h =>
     `<p class="hata">${esc(etiketi(h.motor))} / ${esc(h.soru_id)}: ${esc(h.hata)}</p>`).join("")}</div>` : "";
 
+  const atlananlar = Object.entries(d.atlanan).map(([m, n]) =>
+    `<p>${esc(etiketi(m))}: ${n} görselli soru atlandı (motor görsel okumuyor).</p>`).join("");
+
+  const uzman = d.uzman.map(s => `<tr><td>${s.esik.toFixed(2)}</td>${ms.map(m => {
+    const h = s.hucreler[m];
+    return `<td class="say">${h.uzmana}/${h.n} · ${h.yakalanan}/${h.yanlis} · ${h.kalan}</td>`;
+  }).join("")}</tr>`).join("");
+
   $("#set-sonuc").innerHTML = `
     <h2>Özet — kol ${esc(d.kol)}, ${d.sure_sn} sn</h2>
     <div class="motorlar">${ozetKart}</div>
     ${hatalar}
+    ${atlananlar ? `<div class="notlar">${atlananlar}</div>` : ""}
 
     <h2>Kategori bazında doğruluk</h2>
     <table><thead><tr><th>kategori</th>${basliklar(ms)}</tr></thead>
@@ -566,6 +582,13 @@ function cizSet(d) {
     <table><thead><tr><th>kova</th>${basliklar(ms)}</tr></thead>
       <tbody>${kalSatir}${ayrSatir}</tbody></table>
     ${korUyari}
+
+    <h2>Uzmana gönderme</h2>
+    <p class="alt">Güven eşiğin altındaysa karar insana gider. Hücre: uzmana giden ·
+      yakalanan yanlış · otomatik geçenlerde kalan yanlış. Eşikler bu setin
+      kendisinde denendiği için tablo iyimserdir.</p>
+    <table><thead><tr><th>eşik</th>${basliklar(ms)}</tr></thead>
+      <tbody>${uzman}</tbody></table>
 
     ${anl}
 

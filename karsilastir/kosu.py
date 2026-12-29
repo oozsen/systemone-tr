@@ -3,7 +3,8 @@
     python -m karsilastir.kosu                  # açık olan tüm kollar, kol tr-q
     python -m karsilastir.kosu --kol en-q       # talimatlar İngilizce
     python -m karsilastir.kosu --motor spark    # yalnız Qwen4
-    python -m karsilastir.kosu --jsonl cikti.jsonl
+    python -m karsilastir.kosu --ters           # her soruyu ters şık sırasıyla da sor
+    python -m karsilastir.kosu --jsonl ciktilar/kosu.jsonl
 
 Web arayüzüyle (`web/sunucu.py`) aynı `rapor` fonksiyonlarını çağırır; iki yerde
 görünen sayı aynı koddan gelir. Fark yalnız sunumda.
@@ -13,41 +14,33 @@ soruların çoğu açık uçludan çoktan seçmeliye dönüştürülmüş.
 """
 import argparse
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from systemone import load_config
 
 from . import rapor, veriseti
-from .motor import MUSE_DEVRE_DISI, ClefMotoru, JevMotoru, LayaMotoru, MotorHatasi, SparkMotoru
+from .motor import MOTOR_ADLARI, GorselDesteklenmiyor, MotorHatasi, motorlari_kur, soru_sor
 
-MOTOR_ADLARI = ["jev", "spark", "muse", "laya", "clef"]
 ETIKET = {"jev": "Jev (typesafe.ai)", "spark": "Spark / Qwen4", "muse": "Spark / Muse",
           "laya": "Laya (yerel)", "clef": "Spark / clef-flash"}
 # Tablo başlıkları için kısa adlar.
 KISA = {"jev": "Jev", "spark": "Qwen4", "muse": "Muse", "laya": "Laya", "clef": "Clef"}
 
 
-def motorlari_kur(cfg, istenen):
-    motorlar = {}
-    for ad in istenen:
-        try:
-            if ad == "jev":
-                motorlar["jev"] = JevMotoru(cfg["typesafe_api_key"], cfg["jev_model"])
-            elif ad == "laya":
-                motorlar["laya"] = LayaMotoru(cfg["laya_model"], cfg["laya_device"])
-            elif ad == "clef":
-                motorlar["clef"] = ClefMotoru(cfg["clef_url"])
-            elif ad == "muse":
-                raise MotorHatasi(MUSE_DEVRE_DISI)
-            else:
-                if not cfg["api_key"]:
-                    raise MotorHatasi("SYSTEMONE_API_KEY yok (.env: %s)" % cfg["env_path"])
-                motorlar[ad] = SparkMotoru(
-                    cfg["base_url"], cfg["api_key"], cfg["model"], ad=ad)
-        except MotorHatasi as e:
-            print("  ! %s devre dışı — %s" % (ad, e))
-    return motorlar
+def _sor(motor, soru, kol, ters):
+    """(düz karar, ters karar ya da None, ters sıranın hatası ya da None).
+
+    İki sıra art arda sorulur; aynı motora aynı anda iki istek gitmez.
+    """
+    duz = soru_sor(motor, soru, kol)
+    if not ters:
+        return duz, None, None
+    try:
+        return duz, soru_sor(motor, soru, kol, ters=True), None
+    except MotorHatasi as e:
+        return duz, None, e
 
 
 def _hucre(h):
@@ -65,10 +58,48 @@ def _tablo(baslik, birinci_sutun, satirlar, motorlar, anahtar):
               + "".join(_hucre(s[anahtar].get(m)) for m in motorlar))
 
 
+def _uzman_tablosu(baslik, satirlar, motorlar):
+    print("\n%s" % baslik)
+    for m in motorlar:
+        h0 = satirlar[0]["hucreler"][m]
+        print("  %s — %d karar, %d yanlış" % (ETIKET.get(m, m), h0["n"], h0["yanlis"]))
+        print("    %-8s%14s%20s%26s" % ("eşik", "uzmana giden", "yakalanan yanlış",
+                                        "otomatikte kalan yanlış"))
+        for s in satirlar:
+            h = s["hucreler"][m]
+            print("    %-8.2f%14s%20s%26s" % (
+                s["esik"], "%d/%d" % (h["uzmana"], h["n"]),
+                "%d/%d" % (h["yakalanan"], h["yanlis"]),
+                "%d/%d" % (h["kalan"], h["n"] - h["uzmana"])))
+
+
+def _sira_raporu(ad, ciftler):
+    k = rapor.sira_karsilastirma(ciftler)
+    print("\n  %s — %d soru iki sırayla soruldu, %d kararı değişti"
+          % (ETIKET.get(ad, ad), k["n"], k["degisen"]))
+    print("    doğru: düz %d, ters %d, iki sıranın ortalaması %d   |  ortalama |güven farkı| %.3f"
+          % (k["dogru"]["duz"], k["dogru"]["ters"], k["dogru"]["ortalama"],
+             k["ortalama_mutlak_fark"]))
+    # Kararı değişenlerin hepsi; değişmeyenlerden yalnız güveni belirgin oynayanlar.
+    goster = [s for s in k["satirlar"] if s["degisti"] or abs(s["fark"]) >= 0.05]
+    if goster:
+        print("    %-24s %-28s %-28s %-7s %s" % ("soru", "düz", "ters", "fark", "ortalama"))
+    for s in goster:
+        def h(sira):
+            return "%s %s %.2f" % ("ok " if s[sira] == s["beklenen"] else "YNL",
+                                   s[sira][:18], s[sira + "_guven"])
+        print("  %s %-24s %-28s %-28s %+.3f  %s" % (
+            "*" if s["degisti"] else " ", s["soru_id"][:24], h("duz"), h("ters"),
+            s["fark"], h("ortalama")))
+    print("    * kararı değişti; diğer satırlarda yalnız güven 0,05'ten fazla oynadı")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Jev / Spark karşılaştırmalı koşum")
     ap.add_argument("--kol", default="tr-q", choices=["tr-q", "en-q"])
     ap.add_argument("--motor", action="append", choices=MOTOR_ADLARI)
+    ap.add_argument("--ters", action="store_true",
+                    help="her soruyu ters şık sırasıyla da sor (istek sayısı iki katına çıkar)")
     ap.add_argument("--jsonl", help="her yargıyı bu dosyaya da yaz")
     args = ap.parse_args()
 
@@ -80,32 +111,47 @@ def main():
                 pass
 
     vs = veriseti.yukle()
-    motorlar = motorlari_kur(load_config(), args.motor or MOTOR_ADLARI)
+    motorlar, notlar = motorlari_kur(load_config(), args.motor or MOTOR_ADLARI, vs.gizli)
+    for n in notlar:
+        print("  ! %s" % n)
     if not motorlar:
         print("\nHiçbir motor kurulamadı.")
         return 2
 
-    print("kol=%s  %d soru  motorlar=%s" % (args.kol, len(vs), list(motorlar)))
+    print("kol=%s  %d soru  motorlar=%s%s" % (
+        args.kol, len(vs), list(motorlar), "  [GİZLİ SET]" if vs.gizli else ""))
     print("\n  %-22s %-26s %-26s" % ("soru", "beklenen", "bulunan"))
     print("  " + "-" * 100)
 
     motor_sonuclari = {m: [] for m in motorlar}
+    ciftler = {m: [] for m in motorlar}     # [(düz, ters, ortalama)], yalnız --ters
     hata_sayisi = 0
+    atlanan = {}
 
     with ThreadPoolExecutor(max_workers=len(motorlar)) as havuz:
         for soru in vs:
-            isler = {m: havuz.submit(mo.karar, soru.durum, soru.talimat(args.kol),
-                                     soru.secenekler)
+            isler = {m: havuz.submit(_sor, mo, soru, args.kol, args.ters)
                      for m, mo in motorlar.items()}
             parcalar = []
             for m, f in isler.items():
                 try:
-                    s = rapor.Sonuc(soru, f.result(), args.kol)
+                    duz, ters, ters_hatasi = f.result()
+                except GorselDesteklenmiyor:
+                    atlanan[m] = atlanan.get(m, 0) + 1
+                    parcalar.append("%s: atlandı (görsel)" % m)
+                    continue
                 except MotorHatasi as e:
                     hata_sayisi += 1
                     parcalar.append("%s: HATA %s" % (m, str(e)[:60]))
                     continue
+                s = rapor.Sonuc(soru, duz, args.kol)
                 motor_sonuclari[m].append(s)
+                if ters is not None:
+                    ciftler[m].append((s, rapor.Sonuc(soru, ters, args.kol),
+                                       rapor.ortala(soru, duz, ters, args.kol)))
+                elif ters_hatasi is not None:
+                    hata_sayisi += 1
+                    parcalar.append("%s ters: HATA %s" % (m, str(ters_hatasi)[:60]))
                 parcalar.append("%s %s %.2f" % (
                     "ok " if s.dogru else "YNL", s.karar.etiket[:20], s.karar.guven))
             print("  %-22s %-26s %s" % (soru.id[:22], soru.dogru[:26], " | ".join(parcalar)))
@@ -128,6 +174,14 @@ def main():
         print("  %-18s %d/%d (%.1f%%)  gecikme medyan %.0f ms, en yavaş %.0f ms  ücret %s"
               % (ETIKET.get(m, m), o["dogru"], o["n"], o["oran"] * 100,
                  o["gecikme_medyan"], o["gecikme_max"], ucret))
+        if o["harf_kutlesi_min"] is not None:
+            print("  %-18s şık harflerinin toplam olasılığı: medyan %.4f, en düşük %.4f"
+                  % ("", o["harf_kutlesi_medyan"], o["harf_kutlesi_min"]))
+        if o["harf_kutlesi_dusuk"]:
+            print("  %-18s ! toplam 0,50'nin altında, güven okunamaz: %s"
+                  % ("", ", ".join(o["harf_kutlesi_dusuk"])))
+    for m, adet in atlanan.items():
+        print("  %-18s %d görselli soru atlandı (motor görsel okumuyor)" % (ETIKET.get(m, m), adet))
 
     _tablo("Kategori bazında doğruluk", "kategori", r["kategori"], ms, "hucreler")
     _tablo("Soru kaynağına göre", "etiket", r["donusum"], ms, "hucreler")
@@ -156,6 +210,21 @@ def main():
     print("  Motorların güven sayıları AYNI ŞEY DEĞİLDİR; her biri yalnız kendi")
     print("  içinde okunur (bkz. karsilastir/motor.py).")
 
+    _uzman_tablosu("Uzmana gönderme — güven eşiğin altındaysa insana", r["uzman"], ms)
+    ciftler = {m: c for m, c in ciftler.items() if c}
+    if ciftler:
+        _uzman_tablosu("Uzmana gönderme — iki sıranın ortalamasıyla",
+                       rapor.uzman_tablosu({m: [o for _, _, o in c] for m, c in ciftler.items()}),
+                       list(ciftler))
+    print("\n  Eşikler bu setin kendisinde denendi; tablo iyimserdir, garanti değildir.")
+
+    if ciftler:
+        print("\n" + "=" * 74)
+        print("Şık sırası — düz ve ters")
+        print("=" * 74)
+        for m, c in ciftler.items():
+            _sira_raporu(m, c)
+
     if r["anlasmazlik"]:
         print("\n" + "=" * 74)
         print("Motorların ayrıştığı sorular (%d)" % len(r["anlasmazlik"]))
@@ -169,10 +238,13 @@ def main():
                          h["etiket"][:28], h["guven"]))
 
     if args.jsonl:
+        os.makedirs(os.path.dirname(os.path.abspath(args.jsonl)), exist_ok=True)
         with open(args.jsonl, "w", encoding="utf-8") as f:
-            for ss in motor_sonuclari.values():
-                for s in ss:
-                    f.write(json.dumps(s.as_dict(), ensure_ascii=False) + "\n")
+            for sira, gruplar in (("duz", motor_sonuclari),
+                                  ("ters", {m: [t for _, t, _ in c] for m, c in ciftler.items()})):
+                for ss in gruplar.values():
+                    for s in ss:
+                        f.write(json.dumps(dict(s.as_dict(), sira=sira), ensure_ascii=False) + "\n")
         print("\n  yargılar yazıldı: %s" % args.jsonl)
 
     if hata_sayisi:

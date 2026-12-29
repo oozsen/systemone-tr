@@ -11,11 +11,21 @@ __pycache__/
 venv/
 *.egg-info/
 
-# Ölçüm çıktıları (ham sonuçlar repoya bilinçli olarak eklenir, geçici olanlar değil)
-*.tmp.jsonl
+# Koşu çıktıları. Soru id'si, şık metni ve cevap içerirler; özel setle
+# koşulduysa özel veridir.
+*.jsonl
+ciktilar/
 
-# Soru setleri. Depoya YALNIZ demo_tr.json girer -- o sıfırdan yazıldı ve
-# üçüncü taraf metni içermiyor. Kendi setin telifi belirsiz kaynaklardan
+# Soru setleri ve görselleri. Depoya YALNIZ aşağıdaki demo dosyaları girer --
+# onlar sıfırdan yazıldı/çizildi, üçüncü taraf içeriği yok. Kendi setin telifi belirsiz kaynaklardan
 # derlenmiş ya da özel veri içeriyor olabilir; varsayılan olarak dışarıda kalsın.
-veri/*.json
+# Alt klasörler ve görseller de kapsanır.
+veri/*
 !veri/demo_tr.json
+!veri/demo_gorsel_tr.json
+!veri/demo_gorsel/
+veri/demo_gorsel/*
+!veri/demo_gorsel/sekiller.png
+!veri/demo_gorsel/grafik.png
+!veri/demo_gorsel/fatura.png
+!veri/demo_gorsel/hata.png

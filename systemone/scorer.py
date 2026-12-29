@@ -34,12 +34,13 @@ class ScoringError(RuntimeError):
 class Decision:
     """Bir kararın sonucu: seçilen etiket, dağılım, güven ve ölçüm bilgisi."""
 
-    def __init__(self, label, probabilities, confidence, latency_ms, missing):
+    def __init__(self, label, probabilities, confidence, latency_ms, missing, letter_mass=None):
         self.label = label
         self.probabilities = probabilities
         self.confidence = confidence
         self.latency_ms = latency_ms
         self.missing = missing          # top-N'de bulunamayan seçenek etiketleri
+        self.letter_mass = letter_mass  # şık harflerinin normalize EDİLMEMİŞ toplam olasılığı
 
     def __repr__(self):
         return "Decision(%r, confidence=%.3f, %.0fms)" % (
@@ -52,11 +53,15 @@ class Decision:
             "confidence": self.confidence,
             "latency_ms": round(self.latency_ms, 1),
             "missing": list(self.missing),
+            "letter_mass": self.letter_mass,
         }
 
 
-def build_messages(state, question):
-    """Durum + soru + harflenmiş seçenekler -> chat mesajları."""
+def build_messages(state, question, images=()):
+    """Durum + soru + harflenmiş seçenekler -> chat mesajları.
+
+    images: data URI listesi; varsa kullanıcı mesajında metinden önce gider.
+    """
     lines = []
     for i, (label, description) in enumerate(question.options):
         lines.append("%s) %s — %s" % (LETTERS[i], label, description))
@@ -66,6 +71,9 @@ def build_messages(state, question):
         "Yalnızca tek bir harf yaz (%s). Başka hiçbir şey yazma."
         % (state, question.prompt, "\n".join(lines), letters)
     )
+    if images:
+        user = ([{"type": "image_url", "image_url": {"url": u}} for u in images]
+                + [{"type": "text", "text": user}])
     return [
         {"role": "system",
          "content": "Sen bir sınıflandırıcısın. Yalnızca tek bir harf ile cevap verirsin."},
@@ -158,6 +166,19 @@ def read_distribution(response, n_options):
     return probs, missing, raw
 
 
+def letter_mass(raw, n_options):
+    """Pencerede görülen şık harflerinin ham toplam olasılığı (0..1).
+
+    Dağılım şıklar üzerinde yeniden normalize edildiği için güven tek başına şunu
+    göstermez: model asıl olasılığı harf dışı bir token'a vermiş olabilir. Bu sayı
+    düşükse güven, küçük bir artığın kendi içindeki dağılımıdır.
+    """
+    wanted = LETTERS[:n_options]
+    return sum(math.exp(e["logprob"]) for e in raw
+               if (_letter_of(e.get("token", "")) or "-") in wanted
+               and e.get("logprob") is not None)
+
+
 def confidence_from_probs(probs):
     """1 - H(p)/log(k). Laya'nın aynı adlı fonksiyonuyla birebir aynı formül,
     böylece iki yaklaşımın güven sayıları karşılaştırılabilir kalır."""
@@ -168,12 +189,12 @@ def confidence_from_probs(probs):
     return max(0.0, min(1.0, 1.0 - ent / math.log(k)))
 
 
-def score(transport, model, state, question, return_raw=False):
-    """Tek bir tipli kararı oku."""
+def score(transport, model, state, question, return_raw=False, images=()):
+    """Tek bir tipli kararı oku. images: data URI listesi (bkz. images.py)."""
     if len(question.options) > len(LETTERS):
         raise ValueError("en fazla %d seçenek desteklenir, %d verildi"
                          % (len(LETTERS), len(question.options)))
-    body = build_body(model, build_messages(state, question))
+    body = build_body(model, build_messages(state, question, images))
     t0 = time.time()
     response = transport.complete(body)
     latency_ms = (time.time() - t0) * 1000.0
@@ -189,5 +210,6 @@ def score(transport, model, state, question, return_raw=False):
         confidence=confidence_from_probs(probs),
         latency_ms=latency_ms,
         missing=[labels[LETTERS.index(k)] for k in missing_letters],
+        letter_mass=letter_mass(raw, len(question.options)),
     )
     return (decision, raw) if return_raw else decision
