@@ -123,8 +123,47 @@ SYSTEMONE_VERISETI=veri/demo_tr.json;veri/benchmark_tr.json
 Sonraki bir sette aynı soru id'si tekrar ederse o soru `dosya_adı/id` olarak görünür.
 
 Kendi benchmark'ınız başka biçimdeyse `araclar/veriseti_aktar.py` dönüştürme
-betiğine örnektir. `veri/*.json` (demo hariç) bilinçli olarak gitignore'da:
-telifi belirsiz ya da özel veri kazara commit edilmesin.
+betiğine örnektir. `veri/` altındaki her şey (demo dosyaları hariç), `*.jsonl` ve
+`ciktilar/` bilinçli olarak gitignore'da: telifi belirsiz ya da özel veri, görsel
+ve koşu çıktısı kazara commit edilmesin.
+
+#### Gizli set
+
+Setin en üstüne `"gizli": true` yazılırsa Jev (bulut servisi) hiç kurulmaz; ne
+terminalden ne web'den istek gider. Birleştirilen setlerden **biri** gizliyse
+tamamı gizli sayılır. Alan yoksa set gizli değildir ve Jev açıksa sorular ona gider.
+
+#### Görselli soru
+
+Soruya `"gorseller": ["klasor/a.png"]` eklenir; yollar **veri dosyasına** göredir.
+Görsel bir yere yüklenmez, istek gövdesinde data URI olarak gider (png, jpg, webp,
+gif). Yalnız `spark` kolu görsel okur; diğerleri soruyu metniyle cevaplamak yerine
+atlar. Web'de görselli sorular "Tüm set" koşusuna girer, tek soru formunda seçilemez.
+
+```bash
+SYSTEMONE_VERISETI=veri/demo_gorsel_tr.json python -m karsilastir.kosu --motor spark
+```
+
+429 dönerse sebep anahtardaki `tpm_limit` olabilir: LiteLLM base64 görseli metin
+gibi sayar, büyük bir fotoğraf dakikalık sınırı tek başına aşabilir.
+
+### Şık sırası ve uzmana gönderme
+
+```bash
+python -m karsilastir.kosu --motor spark --ters --jsonl ciktilar/kosu.jsonl
+```
+
+`--ters` her soruyu bir de ters şık sırasıyla sorar; kararı değişen soruları, güven
+farkını ve iki sıranın **ortalama olasılığıyla** verilen kararın doğruluğunu yazar.
+İstek sayısı ve süre iki katına çıkar.
+
+Her koşu bir de **uzmana gönderme** tablosu basar: güven eşiğin (0,70 / 0,80 / 0,90 /
+0,95) altındaysa karar insana gider; kaçının gittiği, yanlışların kaçının yakalandığı,
+otomatik geçenlerde kaç yanlış kaldığı görünür.
+
+Güvenin yanında **şık harflerinin toplam olasılığı** da raporlanır. Güven yalnız
+şıklar arasında hesaplandığı için, model asıl olasılığı harf dışı bir şeye verdiyse
+bunu göstermez; toplam 0,50'nin altındaysa çıktı uyarır.
 
 ### Ölçülenler — Qwen4 (29.12.2026, kol tr-q)
 
@@ -132,14 +171,39 @@ Qwen4-35B NVFP4, LiteLLM üzerinden LAN'dan, yalnız bu kol koşarken:
 
 | | Qwen4 |
 |---|---|
-| Demo seti (depoda) | 10/10, medyan 138 ms |
-| Demo + özel 19 soru | 26/29 (%89,7), medyan 133 ms |
-| Güven farkı (doğrularda − yanlışlarda, 29 soru) | +0,521 (yalnız 3 yanlış var) |
+| Demo seti (depoda, doğru şıkların yeri dengeli) | 10/10, medyan ~135 ms |
+| Demo + özel 18 soru | 26/28 (%92,9), medyan 136 ms |
+| Güven farkı (doğrularda − yanlışlarda) | +0,699 (yalnız 2 yanlış var) |
+| Şık harflerinin toplam olasılığı | en düşük 0,999 |
+| Görselli demo (4 çizim) | 4/4, medyan 193 ms, güven ≥ 0,99 |
 | Tekrarlanabilirlik | demo + duman testi, 15 soru × 5: ilk 20 olasılık altı ondalığa kadar aynı |
 
-Sunucuda MTP (spekülatif üretim) açık; `max_tokens=1` okumasını bozmadı. İlk token
-75 isteğin 75'inde bir şık harfiydi. Dağılım çok tepeli: demo setinde 10 kararın
-9'unda güven ≥ 0,99.
+Özel set 19 sorudan 18'e indi: bir sorunun şıkkı kaynağında eksik olduğu için
+çıkarıldı. Sunucuda MTP (spekülatif üretim) açık; `max_tokens=1` okumasını bozmadı.
+
+Görselli dört soru görselsiz sorulduğunda 1/4'e düşüyor (doğru gelenin güveni 0,03);
+yani cevap metinden değil görselden okunuyor.
+
+**Şık sırası** (aynı 28 soru, düz ve ters):
+
+| | düz | ters | iki sıranın ortalaması |
+|---|---|---|---|
+| Doğru | 26/28 | 27/28 | 28/28 |
+
+Üç sorunun kararı değişti; üçü de hesap sorusu ve ikisinde güven her iki sırada da
+0,40'ın altındaydı. Güven ortalama 0,05, en çok 0,30 oynadı. Ortalama almak bu sette
+bütün yanlışları düzeltti, ama fark iki sorudan ibaret; kural diye okunmamalı.
+
+**Uzmana gönderme** (düz sıra, 28 karar, 2 yanlış):
+
+| Eşik | Uzmana giden | Yakalanan yanlış | Otomatikte kalan yanlış |
+|---|---|---|---|
+| 0,70 | 3/28 | 2/2 | 0/25 |
+| 0,80 | 4/28 | 2/2 | 0/24 |
+| 0,90 | 7/28 | 2/2 | 0/21 |
+| 0,95 | 8/28 | 2/2 | 0/20 |
+
+Eşikler aynı sette denendi ve yalnız iki yanlış var; tablo iyimserdir.
 
 #### Muse kolu neden kapalı
 
@@ -319,11 +383,9 @@ Referans: Laya'nın kendi tablosunda Jev 710 ms/vaka.
 
 Bunlar bilinmiyor, tahmin edilmemeli:
 
-* **Harf yanlılığı.** Seçenekler `A/B/C...` harflerine SIRAYLA eşlendiği için şık
-  sırası prompt'u değiştirir ve cevabı da değiştirebilir. Jev'de bu sorun yok:
-  şıklar adlarıyla gider. `SparkMotoru.karar(..., ters=True)` aynı soruyu ters
-  sırayla sorar ama **henüz koşturulmadı.** Doğruluk sayıları bu ölçülmeden tam
-  olarak okunamaz — 19 sorunun kaçı içerik, kaçı konum yüzünden doğru bilinmiyor.
+* **Harf yanlılığının büyüklüğü.** Şık sırası kararı değiştirebiliyor (28 soruda 3,
+  yukarıda), ama yalnız düz ve ters sıra denendi; diğer dizilişler ve hangi harfin
+  kayrıldığı ölçülmedi. Eski modellerin tabloları tek sırayla alındı.
 * **Gerçek doğruluk.** 19 soru bir ölçüm değildir: held-out bölünmüş değil, 12'si
   açık uçludan çoktan seçmeliye dönüştürülmüş, ve iki kategori tek soruyla temsil
   ediliyor. Bu set depoda yok (yukarıya bak).
@@ -333,16 +395,17 @@ Bunlar bilinmiyor, tahmin edilmemeli:
   ister; ölçülmeden eklenmeyecek. Bu yüzden kaynak veri setindeki 2 noul seti
   aktarılmadı — karşılaştırılacak ikinci taraf yok.
 
-Kalibrasyon artık tamamen bilinmeyen değil: 19 soruluk sette (eski modellerle) her iki motorda da
-`güven ≥ 0.90` kovasında hata çıkmadı ve hatalar `< 0.70`'te toplandı. Bu, eşiklemenin
-çalıştığına dair ilk kanıt — ama 19 soruluk bir kanıt.
+Kalibrasyon tamamen bilinmeyen değil. Eski 19 soruluk koşumda Qwen3.8'in
+`güven ≥ 0.90` kovasında hata çıkmamış, hataları `< 0.70`'te toplanmıştı. **Gemma4 için
+bu doğru değildi:** 19 yargının 17'si o kovadaydı, dışarıda yalnız 2 yargı kaldığı için
+3 yanlışından en az biri yüksek güvenle verilmişti. Qwen4'ün 28 soruluk koşumunda
+`≥ 0.90` kovası 21/21. Hepsi küçük setlerin kanıtı.
 
 ## Sıradaki iş
 
-1. **Harf yanlılığını ölç.** En ucuz ve en çok şeyi değiştirebilecek kontrol:
-   aynı seti `ters=True` ile koştur, iki okumanın ayrıştığı soruları say.
-2. **Seti büyüt.** Belirsiz ve sınırda vakalar, held-out bölünmüş. Sonra gerçek
-   doğruluk ve ECE çıkar. Üretimi Spark'taki Qwen yapabilir; veri makineden çıkmaz.
+**Seti büyüt.** Belirsiz ve sınırda vakalar, held-out bölünmüş. Sonra gerçek doğruluk,
+ECE ve güvenilir bir uzman eşiği çıkar. Üretimi Spark'taki Qwen yapabilir; veri
+makineden çıkmaz.
 
 ## Yapı
 
@@ -350,7 +413,7 @@ Kalibrasyon artık tamamen bilinmeyen değil: 19 soruluk sette (eski modellerle)
 systemone/        tipli karar okuması (transport / scorer / questions / config)
 karsilastir/      motorlar tek arayüzde: motor.py, rapor.py, veriseti.py, kosu.py
 web/              sunucu.py + arayuz.html — yan yana karşılaştırma
-veri/             demo_tr.json — on soruluk demo seti (özgün, MIT)
+veri/             demo_tr.json (on soru), demo_gorsel_tr.json (dört görselli soru) — özgün, MIT
 araclar/          veriseti_aktar.py — kendi setini bu şemaya çeviren örnek betik
 testler/          ağsız testler: python -m unittest discover -s testler
 run_demo.py       departman duman testi
@@ -369,4 +432,4 @@ run_demo.py       departman duman testi
 
 ## Lisans
 
-MIT — `LICENSE`. `veri/demo_tr.json` dahil deponun tamamı aynı lisans altındadır.
+MIT — `LICENSE`. `veri/` altındaki demo soruları ve görselleri dahil deponun tamamı aynı lisans altındadır.
