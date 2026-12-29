@@ -89,11 +89,16 @@ def build_body(model, messages):
 
 
 def _letter_of(token):
-    """' A', 'A)', '**A' -> 'A'. Harf içermeyen token için None."""
-    for ch in token.strip():
-        if ch.isalpha():
-            return ch.upper()
-    return None
+    """' A', 'A)', '**A' -> 'A'. Tek harften oluşmayan token için None.
+
+    Kelimeler elenir: 'Cevap' C, 'Bu' B değildir. Sayılsalardı bir cümle
+    başlangıcı o harfin şıkkına oy gibi yazılırdı.
+    """
+    harfler = [ch for ch in token if ch.isalnum()]
+    if len(harfler) != 1:
+        return None
+    harf = harfler[0].upper()
+    return harf if harf in LETTERS else None
 
 
 def read_distribution(response, n_options):

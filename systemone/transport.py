@@ -56,6 +56,11 @@ class LiteLLMTransport:
             raise TransportError("HTTP %d %s\n%s%s" % (e.code, e.reason, detail, hint))
         except urllib.error.URLError as e:
             raise TransportError("Bağlanamadı: %s (%s erişilebilir mi?)" % (e.reason, self.base_url))
+        except TimeoutError:
+            # Bağlantı kurulduktan sonraki zaman aşımı URLError'a sarılmadan gelir.
+            raise TransportError("Yanıt zaman aşımına uğradı (%.0fs)" % self.timeout)
+        except ValueError:
+            raise TransportError("Ağ geçidinden JSON gelmedi.")
 
 
 class DockerTransport:

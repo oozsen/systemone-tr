@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 from systemone.questions import Choice
-from systemone.scorer import LETTERS, score
+from systemone.scorer import LETTERS, ScoringError, score
 from systemone.transport import LiteLLMTransport, TransportError
 
 
@@ -394,7 +394,7 @@ class SparkMotoru:
         soru = Choice(talimat, [(ad, ack or "") for ad, ack in sirali])
         try:
             d = score(self.transport, self.model, durum, soru)
-        except TransportError as e:
+        except (TransportError, ScoringError) as e:
             raise MotorHatasi("%s: %s" % (self.ad, e))
 
         pencerede = len(secenekler) - len(d.missing)
