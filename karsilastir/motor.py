@@ -30,6 +30,7 @@ import time
 import urllib.error
 import urllib.request
 
+from systemone.images import data_uri
 from systemone.questions import Choice
 from systemone.scorer import LETTERS, ScoringError, score
 from systemone.transport import LiteLLMTransport, TransportError
@@ -39,12 +40,22 @@ class MotorHatasi(RuntimeError):
     """Motor cevap veremedi: ağ, auth, ya da beklenmeyen gövde."""
 
 
+class GorselDesteklenmiyor(MotorHatasi):
+    """Soru görselli, motor yalnız metin okuyor. Hata değil, atlama sebebidir."""
+
+
+def _yalniz_metin(ad, gorseller):
+    """Görselli soruyu yalnız metniyle cevaplamak yanıltıcı olur; hiç sorma."""
+    if gorseller:
+        raise GorselDesteklenmiyor("%s görsel okumuyor; soru atlandı." % ad)
+
+
 class Karar:
     """Tek bir motorun tek bir soruya verdiği cevap."""
 
     def __init__(self, motor, etiket, olasiliklar, guven, gecikme_ms,
                  maliyet=None, maliyet_tahmini=False, model=None, notlar=(),
-                 pencerede=None):
+                 pencerede=None, harf_kutlesi=None):
         self.motor = motor
         self.etiket = etiket
         self.olasiliklar = olasiliklar      # {şık: olasılık}, toplamı 1
@@ -59,6 +70,9 @@ class Karar:
         # girmediği için entropi neredeyse sıfır çıkar ve güven 1.0'a yapışır.
         # Jev'de her zaman tüm şıklar döner, orada None (konu dışı).
         self.pencerede = pencerede
+        # Şık harflerinin normalize edilmemiş toplam olasılığı. Yalnız logit
+        # okuyan motorda var; diğerlerinde None (konu dışı).
+        self.harf_kutlesi = harf_kutlesi
 
     def __repr__(self):
         return "Karar(%s, %r, guven=%.3f, %.0fms)" % (
@@ -76,6 +90,7 @@ class Karar:
             "model": self.model,
             "notlar": self.notlar,
             "pencerede": self.pencerede,
+            "harf_kutlesi": self.harf_kutlesi,
         }
 
     @property
@@ -144,11 +159,14 @@ class JevMotoru:
             raise MotorHatasi("Jev HTTP %d: %s%s" % (e.code, detay, ipucu))
         except urllib.error.URLError as e:
             raise MotorHatasi("Jev'e bağlanılamadı: %s" % (e.reason,))
+        except TimeoutError:
+            raise MotorHatasi("Jev yanıtı zaman aşımına uğradı (%.0fs)." % self.timeout)
         except json.JSONDecodeError:
             raise MotorHatasi("Jev'den JSON gelmedi.")
 
-    def karar(self, durum, talimat, secenekler):
+    def karar(self, durum, talimat, secenekler, gorseller=()):
         """secenekler: {şık: açıklama} -- açıklama boşsa None gönderilir."""
+        _yalniz_metin(self.ad, gorseller)
         criteria = {ad: (ack or None) for ad, ack in secenekler.items()}
         govde = {
             "model": self.model,
@@ -237,7 +255,8 @@ class LayaMotoru:
     def __repr__(self):
         return "LayaMotoru(%s)" % self.model
 
-    def karar(self, durum, talimat, secenekler):
+    def karar(self, durum, talimat, secenekler, gorseller=()):
+        _yalniz_metin(self.ad, gorseller)
         sorular = {"cevap": {
             "type": "choice", "instructions": talimat,
             "criteria": {ad: (ack or "") for ad, ack in secenekler.items()},
@@ -318,10 +337,13 @@ class ClefMotoru:
             raise MotorHatasi(
                 "clef'e bağlanılamadı (%s). Konteyner kapalı olabilir: "
                 "Spark'ta `~/clef-flash/baslat.sh`." % (e.reason,))
+        except TimeoutError:
+            raise MotorHatasi("clef yanıtı zaman aşımına uğradı (%.0fs)." % self.timeout)
         except json.JSONDecodeError:
             raise MotorHatasi("clef'ten JSON gelmedi.")
 
-    def karar(self, durum, talimat, secenekler):
+    def karar(self, durum, talimat, secenekler, gorseller=()):
+        _yalniz_metin(self.ad, gorseller)
         govde = {
             "model": self.model,
             "state": durum,
@@ -364,6 +386,10 @@ MUSE_DEVRE_DISI = (
 )
 
 
+# Şık harfleri toplamda bundan az olasılık alıyorsa okuma uyarıyla işaretlenir.
+HARF_KUTLESI_ALT_SINIR = 0.50
+
+
 class SparkMotoru:
     """DGX Spark'taki vLLM, LiteLLM ağ geçidi üzerinden (systemone.score).
 
@@ -374,7 +400,7 @@ class SparkMotoru:
         girerler, `notlar` alanında raporlanır.
       * harf yanlılığı -- şıkların SIRASI prompt'u değiştirir, dolayısıyla cevabı da
         değiştirebilir. Jev'de şıklar adlarıyla gider, sıra etkisi yoktur.
-        `karar(..., ters=True)` aynı soruyu ters sırayla sorar; iki okuma
+        `soru_sor(..., ters=True)` aynı soruyu ters sırayla sorar; iki okuma
         ayrışıyorsa okunan şey içerik değil konumdur.
 
     Aynı ağ geçidinde birden çok model servis edilebilir; `ad` bu yüzden
@@ -395,16 +421,17 @@ class SparkMotoru:
     def __repr__(self):
         return "SparkMotoru(%s, %s)" % (self.ad, self.model)
 
-    def karar(self, durum, talimat, secenekler, ters=False):
+    def karar(self, durum, talimat, secenekler, gorseller=()):
         if len(secenekler) > len(LETTERS):
             raise MotorHatasi("Spark en fazla %d şık okuyabilir, %d verildi."
                               % (len(LETTERS), len(secenekler)))
-        sirali = list(secenekler.items())
-        if ters:
-            sirali.reverse()
-        soru = Choice(talimat, [(ad, ack or "") for ad, ack in sirali])
+        soru = Choice(talimat, [(ad, ack or "") for ad, ack in secenekler.items()])
         try:
-            d = score(self.transport, self.model, durum, soru)
+            uriler = [data_uri(g) for g in gorseller]
+        except (OSError, ValueError) as e:
+            raise MotorHatasi("%s: görsel okunamadı: %s" % (self.ad, e))
+        try:
+            d = score(self.transport, self.model, durum, soru, images=uriler)
         except (TransportError, ScoringError) as e:
             raise MotorHatasi("%s: %s" % (self.ad, e))
 
@@ -419,6 +446,10 @@ class SparkMotoru:
             notlar.append("pencerede yalnız 1 şık göründü; güven ÖLÇÜLMÜŞ DEĞİL, "
                           "pencere darlığının ürünü. Sıralama geçerli, güven değil.")
 
+        if d.letter_mass < HARF_KUTLESI_ALT_SINIR:
+            notlar.append("şık harflerinin toplam olasılığı %.2f; model büyük olasılıkla "
+                          "harf dışında bir şey yazacaktı, güven okunamaz." % d.letter_mass)
+
         # Jev tüm şıkları döndürür; aynı anahtar kümesini garanti edelim ki
         # arayüzde dağılımlar aynı satırlarda hizalansın.
         olasiliklar = {ad: d.probabilities.get(ad, 0.0) for ad in secenekler}
@@ -427,5 +458,51 @@ class SparkMotoru:
             motor=self.ad, etiket=d.label, olasiliklar=olasiliklar,
             guven=d.confidence, gecikme_ms=d.latency_ms,
             maliyet=None, model=self.model, notlar=notlar,
-            pencerede=pencerede,
+            pencerede=pencerede, harf_kutlesi=d.letter_mass,
         )
+
+
+# ----------------------------------------------------------------- ortak giriş
+
+
+MOTOR_ADLARI = ["jev", "spark", "muse", "laya", "clef"]
+GIZLI_NOT = "veri seti gizli; Jev bir bulut servisi olduğu için hiçbir istek gönderilmez."
+
+
+def motorlari_kur(cfg, istenen, gizli=False):
+    """İstenen motorları kurar -> ({ad: motor}, [not]). CLI ve web bunu kullanır.
+
+    Kurulamayan motor nota düşer, diğerleri çalışır. Gizli sette Jev hiç
+    kurulmaz: nesnesi olmayan motora hiçbir yoldan istek gidemez.
+    """
+    motorlar, notlar = {}, []
+    for ad in istenen:
+        try:
+            if ad == "jev":
+                if gizli:
+                    raise MotorHatasi(GIZLI_NOT)
+                motorlar[ad] = JevMotoru(cfg["typesafe_api_key"], cfg["jev_model"])
+            elif ad == "laya":
+                motorlar[ad] = LayaMotoru(cfg["laya_model"], cfg["laya_device"])
+            elif ad == "clef":
+                motorlar[ad] = ClefMotoru(cfg["clef_url"])
+            elif ad == "muse":
+                raise MotorHatasi(MUSE_DEVRE_DISI)
+            else:
+                if not cfg["api_key"]:
+                    raise MotorHatasi("SYSTEMONE_API_KEY yok (.env: %s)" % cfg["env_path"])
+                motorlar[ad] = SparkMotoru(cfg["base_url"], cfg["api_key"], cfg["model"], ad=ad)
+        except MotorHatasi as e:
+            notlar.append("%s devre dışı — %s" % (ad, e))
+    return motorlar, notlar
+
+
+def soru_sor(motor, soru, kol, ters=False):
+    """Veri setindeki bir soruyu görselleriyle birlikte sorar.
+
+    ters=True şıkları ters sırayla verir; olasılıklar yine şık adıyla döner.
+    """
+    siklar = list(soru.secenekler.items())
+    if ters:
+        siklar.reverse()
+    return motor.karar(soru.durum, soru.talimat(kol), dict(siklar), gorseller=soru.gorseller)

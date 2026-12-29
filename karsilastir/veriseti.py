@@ -15,6 +15,12 @@ sırayla birleştirilir -- ör. demo + kendi setin tek listede:
 Değer ortam değişkeninden ya da `.env`'den okunur; göreli yollar proje köküne
 göredir. Sonraki bir sette aynı id tekrar ederse o soru `dosya_adı/id` olur.
 
+İsteğe bağlı iki alan:
+
+    "gizli": true          Setin tepesinde. Jev'e (bulut) hiçbir istek gitmez.
+                           Birleştirilen setlerden biri gizliyse tamamı gizlidir.
+    "gorseller": ["a.png"] Soruda. Yollar veri dosyasının klasörüne göredir.
+
 Kendi benchmark'ın başka bir biçimdeyse `araclar/veriseti_aktar.py`'yi örnek al.
 Setler repoya girmek zorunda değil -- telifi belirsiz ya da özel veriyi dışarıda
 tutmak için `veri/*.json` (demo hariç) bilinçli olarak gitignore'da.
@@ -53,6 +59,7 @@ class Soru:
         # "üretebiliyor mu" değil, "doğrusunu ayırt edebiliyor mu".
         self.donusum = ham["donusum"]
         self.not_ = ham.get("not", "")
+        self.gorseller = list(ham.get("gorseller") or [])   # tam yollar (bkz. _oku)
 
     def talimat(self, kol):
         """kol: 'tr-q' (talimat Türkçe) | 'en-q' (talimat İngilizce).
@@ -70,6 +77,7 @@ class Soru:
             "secenekler": [list(cift) for cift in self.secenekler.items()],
             "dogru": self.dogru,
             "donusum": self.donusum, "not": self.not_,
+            "gorseller": [os.path.basename(g) for g in self.gorseller],
         }
 
 
@@ -78,6 +86,7 @@ class VeriSeti:
         self.kaynak = ham.get("kaynak", "")
         self.not_ = ham.get("not", "")
         self.kapsam_disi = ham.get("kapsam_disi", {})
+        self.gizli = bool(ham.get("gizli"))
         self.sorular = [Soru(s) for s in ham["sorular"]]
 
     def __len__(self):
@@ -104,7 +113,15 @@ def _oku(yol):
             "Depoyla gelen demo seti veri/demo_tr.json'dır; kendi setini "
             "SYSTEMONE_VERISETI ile gösterebilirsin." % yol)
     with open(yol, encoding="utf-8") as f:
-        return json.load(f)
+        ham = json.load(f)
+    klasor = os.path.dirname(os.path.abspath(yol))
+    for s in ham["sorular"]:
+        if s.get("gorseller"):
+            s["gorseller"] = [os.path.normpath(os.path.join(klasor, g)) for g in s["gorseller"]]
+            for g in s["gorseller"]:
+                if not os.path.exists(g):
+                    raise SystemExit("Görsel bulunamadı: %s (soru: %s)" % (g, s["id"]))
+    return ham
 
 
 def yukle(yol=None):
@@ -113,7 +130,8 @@ def yukle(yol=None):
     if len(yollar) == 1:
         return VeriSeti(_oku(yollar[0]))
 
-    birlesik = {"kaynak": [], "not": [], "kapsam_disi": {}, "sorular": []}
+    birlesik = {"kaynak": [], "not": [], "kapsam_disi": {}, "sorular": [],
+                "gizli": False}
     gorulen = set()
     for y in yollar:
         ham = _oku(y)
@@ -123,6 +141,7 @@ def yukle(yol=None):
         if ham.get("not"):
             birlesik["not"].append("%s: %s" % (ad, ham["not"]))
         birlesik["kapsam_disi"].update(ham.get("kapsam_disi", {}))
+        birlesik["gizli"] = birlesik["gizli"] or bool(ham.get("gizli"))
         for s in ham["sorular"]:
             if s["id"] in gorulen:
                 s = dict(s, id="%s/%s" % (ad, s["id"]))

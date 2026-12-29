@@ -53,6 +53,9 @@ class LiteLLMTransport:
             elif e.code == 400:
                 hint = ("\nLiteLLM bir alanı geçirmiyor olabilir; DockerTransport ile "
                         "doğrudan vLLM'e giderek ayırt edebilirsin.")
+            elif e.code == 429:
+                hint = ("\nHız sınırı. Görselli istekte sebep anahtardaki tpm_limit olabilir: "
+                        "LiteLLM base64 görseli metin gibi sayar.")
             raise TransportError("HTTP %d %s\n%s%s" % (e.code, e.reason, detail, hint))
         except urllib.error.URLError as e:
             raise TransportError("Bağlanamadı: %s (%s erişilebilir mi?)" % (e.reason, self.base_url))

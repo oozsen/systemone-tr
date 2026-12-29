@@ -27,9 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, KOK)
 
-from karsilastir import ClefMotoru, JevMotoru, LayaMotoru, MotorHatasi, SparkMotoru, veriseti  # noqa: E402
-from karsilastir import rapor  # noqa: E402
-from karsilastir.motor import MUSE_DEVRE_DISI  # noqa: E402
+from karsilastir import MotorHatasi, rapor, veriseti  # noqa: E402
+from karsilastir.motor import (  # noqa: E402
+    MOTOR_ADLARI, GorselDesteklenmiyor, motorlari_kur, soru_sor)
 from systemone import load_config  # noqa: E402
 
 ARAYUZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arayuz.html")
@@ -39,41 +39,13 @@ VERI = None
 ACILIS_NOTU = []    # başlangıçta bulunan sorunlar; arayüzde gösterilir
 
 
-def motorlari_kur(cfg, istenen):
-    """İstenen motorları kurar. Kurulamayan motor ACILIS_NOTU'na düşer,
-    sunucu yine açılır -- tek kolla da iş görülebilir."""
-    motorlar = {}
-
-    if "jev" in istenen:
-        try:
-            motorlar["jev"] = JevMotoru(cfg["typesafe_api_key"], cfg["jev_model"])
-        except MotorHatasi as e:
-            ACILIS_NOTU.append("jev devre dışı — %s" % e)
-
-    if "laya" in istenen:
-        try:
-            motorlar["laya"] = LayaMotoru(cfg["laya_model"], cfg["laya_device"])
-        except MotorHatasi as e:
-            ACILIS_NOTU.append("laya devre dışı — %s" % e)
-
-    if "clef" in istenen:
-        try:
-            motorlar["clef"] = ClefMotoru(cfg["clef_url"])
-        except MotorHatasi as e:
-            ACILIS_NOTU.append("clef devre dışı — %s" % e)
-
-    if "spark" in istenen:
-        try:
-            if not cfg["api_key"]:
-                raise MotorHatasi("SYSTEMONE_API_KEY yok (.env: %s)" % cfg["env_path"])
-            motorlar["spark"] = SparkMotoru(cfg["base_url"], cfg["api_key"], cfg["model"])
-        except MotorHatasi as e:
-            ACILIS_NOTU.append("spark devre dışı — %s" % e)
-
-    if "muse" in istenen:
-        ACILIS_NOTU.append("muse devre dışı — %s" % MUSE_DEVRE_DISI)
-
-    return motorlar
+def _siklari_oku(ham):
+    """[[ad, açıklama], ...] -> {ad: açıklama}. Biçim bozuksa ValueError."""
+    if not isinstance(ham, list) or not all(
+            isinstance(c, list) and len(c) == 2 and isinstance(c[0], str)
+            and isinstance(c[1], (str, type(None))) for c in ham):
+        raise ValueError("secenekler [[şık, açıklama], ...] biçiminde liste olmalı.")
+    return {ad.strip(): (ack or "").strip() for ad, ack in ham if ad.strip()}
 
 
 def _tek_motor(motor, durum, talimat, secenekler):
@@ -90,10 +62,10 @@ def sor(govde):
     talimat = (govde.get("talimat") or "").strip()
     # Şıklar [[ad, açıklama], ...] olarak gelir. Nesne olsaydı tarayıcı sayı olan
     # adları yeniden sıralardı; sıra harfleri (A/B/C) belirlediği için sonuç değişirdi.
-    ham = govde.get("secenekler") or []
-    if not isinstance(ham, list):
-        return 400, {"hata": "secenekler [[şık, açıklama], ...] biçiminde liste olmalı."}
-    secenekler = {ad.strip(): (ack or "").strip() for ad, ack in ham if ad.strip()}
+    try:
+        secenekler = _siklari_oku(govde.get("secenekler") or [])
+    except ValueError as e:
+        return 400, {"hata": str(e)}
 
     if not talimat:
         return 400, {"hata": "Soru metni boş olamaz."}
@@ -138,18 +110,20 @@ def tum_seti_kos(govde):
 
     motor_sonuclari = {m: [] for m in secili}
     hatalar = []
+    atlanan = {}        # {motor: sayı} -- görsel okumayan motorun atladığı sorular
     t0 = time.perf_counter()
 
     with ThreadPoolExecutor(max_workers=len(secili)) as havuz:
         for soru in VERI:
             isler = {
-                m: havuz.submit(MOTORLAR[m].karar, soru.durum,
-                                soru.talimat(kol), soru.secenekler)
+                m: havuz.submit(soru_sor, MOTORLAR[m], soru, kol)
                 for m in secili
             }
             for m, f in isler.items():
                 try:
                     motor_sonuclari[m].append(rapor.Sonuc(soru, f.result(), kol))
+                except GorselDesteklenmiyor:
+                    atlanan[m] = atlanan.get(m, 0) + 1
                 except MotorHatasi as e:
                     hatalar.append({"motor": m, "soru_id": soru.id, "hata": str(e)})
 
@@ -163,6 +137,7 @@ def tum_seti_kos(govde):
     r["kol"] = kol
     r["sure_sn"] = round(time.perf_counter() - t0, 1)
     r["hatalar"] = hatalar
+    r["atlanan"] = atlanan
     r["satirlar"] = [s.as_dict() for ss in motor_sonuclari.values() for s in ss]
     return 200, r
 
@@ -179,6 +154,7 @@ def acilis():
         ],
         "notlar": ACILIS_NOTU,
         "kaynak": VERI.kaynak,
+        "gizli": VERI.gizli,
         "veri_notu": VERI.not_,
         "kapsam_disi": VERI.kapsam_disi,
         "sorular": [s.as_dict() for s in VERI],
@@ -250,7 +226,7 @@ def main():
     ap = argparse.ArgumentParser(description="Jev / Spark karşılaştırma arayüzü")
     ap.add_argument("--port", type=int, default=8100)
     ap.add_argument("--adres", default="127.0.0.1")
-    ap.add_argument("--motor", action="append", choices=["jev", "spark", "muse", "laya", "clef"],
+    ap.add_argument("--motor", action="append", choices=MOTOR_ADLARI,
                     help="yalnız bu motor(lar); tekrarlanabilir. Varsayılan: hepsi")
     args = ap.parse_args()
 
@@ -262,7 +238,8 @@ def main():
                 pass
 
     VERI = veriseti.yukle()
-    MOTORLAR = motorlari_kur(load_config(), args.motor or ["jev", "spark", "muse", "laya", "clef"])
+    MOTORLAR, notlar = motorlari_kur(load_config(), args.motor or MOTOR_ADLARI, VERI.gizli)
+    ACILIS_NOTU[:] = notlar
 
     print("%d soru yüklendi (%s)" % (len(VERI), VERI.kaynak))
     for ad, m in MOTORLAR.items():

@@ -1,0 +1,83 @@
+{
+  "kaynak": "bu depo için sıfırdan çizildi ve yazıldı",
+  "not": "GÖRSELLİ DEMO SETİ — BİR BENCHMARK DEĞİLDİR. Dört basit çizim; cevap yalnız görselde, metinde yok. Bu depoyla aynı lisans altındadır.",
+  "kapsam_disi": {},
+  "sorular": [
+    {
+      "id": "gorsel_sekil",
+      "kategori": "Görsel",
+      "durum": "Görselde yan yana üç şekil var.",
+      "talimat_tr": "Ortadaki şekil hangisidir?",
+      "talimat_en": "Which shape is in the middle?",
+      "secenekler": {
+        "mavi kare": "",
+        "yeşil üçgen": "",
+        "kırmızı daire": "",
+        "kırmızı kare": ""
+      },
+      "dogru": "kırmızı daire",
+      "donusum": "aynen",
+      "gorseller": [
+        "demo_gorsel/sekiller.png"
+      ],
+      "not": "Soldan sağa: mavi kare, kırmızı daire, yeşil üçgen."
+    },
+    {
+      "id": "gorsel_grafik",
+      "kategori": "Görsel",
+      "durum": "Görselde aylık satışları gösteren bir sütun grafiği var.",
+      "talimat_tr": "En çok satış hangi ayda yapılmıştır?",
+      "talimat_en": "Which month had the highest sales?",
+      "secenekler": {
+        "Nisan": "",
+        "Ocak": "",
+        "Mart": "",
+        "Şubat": ""
+      },
+      "dogru": "Şubat",
+      "donusum": "aynen",
+      "gorseller": [
+        "demo_gorsel/grafik.png"
+      ],
+      "not": "Ocak 40, Şubat 65, Mart 30, Nisan 55."
+    },
+    {
+      "id": "gorsel_fatura",
+      "kategori": "Görsel",
+      "durum": "Görselde bir fatura var.",
+      "talimat_tr": "Ödenecek tutar ne kadardır?",
+      "talimat_en": "What is the amount due?",
+      "secenekler": {
+        "1.440 TL": "",
+        "1.340 TL": "",
+        "1.200 TL": "",
+        "1.240 TL": ""
+      },
+      "dogru": "1.340 TL",
+      "donusum": "aynen",
+      "gorseller": [
+        "demo_gorsel/fatura.png"
+      ],
+      "not": "1.200 + 240 - 100 = 1.340."
+    },
+    {
+      "id": "gorsel_hata",
+      "kategori": "Görsel",
+      "durum": "Ekte ekran görüntüsünü gönderiyorum, yardımcı olur musunuz?",
+      "talimat_tr": "Bu destek talebi hangi departmanı ilgilendirir?",
+      "talimat_en": "Which department should handle this support request?",
+      "secenekler": {
+        "teknik": "hatalar, kesintiler, sistem sorunları",
+        "satış": "fiyatlandırma, yeni sözleşmeler",
+        "faturalama": "faturalar, ödemeler, iadeler",
+        "diğer": "diğer her şey"
+      },
+      "dogru": "teknik",
+      "donusum": "aynen",
+      "gorseller": [
+        "demo_gorsel/hata.png"
+      ],
+      "not": "Metin konuyu söylemiyor; sebep yalnız ekran görüntüsünde."
+    }
+  ]
+}

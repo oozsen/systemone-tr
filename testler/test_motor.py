@@ -3,7 +3,7 @@ import io
 import unittest
 from unittest import mock
 
-from karsilastir import MotorHatasi, SparkMotoru
+from karsilastir import ClefMotoru, JevMotoru, MotorHatasi, SparkMotoru
 
 BOZUK_YANITLAR = {
     "logprobs yok": {"choices": [{"message": {"content": "A"}}]},
@@ -44,6 +44,13 @@ class BozukYanitTesti(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
             with self.assertRaises(MotorHatasi):
                 self.sor()
+
+    def test_jev_ve_clef_zaman_asimi_motor_hatasi_olur(self):
+        for motor in (JevMotoru("sahte"), ClefMotoru("http://ornek.invalid")):
+            with self.subTest(motor.ad), mock.patch(
+                    "urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+                with self.assertRaises(MotorHatasi):
+                    motor.karar("durum", "soru?", {"x": "", "y": ""})
 
 
 if __name__ == "__main__":

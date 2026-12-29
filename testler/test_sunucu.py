@@ -12,13 +12,13 @@ from karsilastir import veriseti
 from karsilastir.motor import Karar
 from web import sunucu
 
-SIRA = ["8", "4", "12", "16"]       # sayısal sırada DEĞİL
+SIRA = ["8", "4", "16", "12"]       # sayısal sırada DEĞİL
 
 
 class SahteMotor:
     ad = "sahte"
 
-    def karar(self, durum, talimat, secenekler):
+    def karar(self, durum, talimat, secenekler, gorseller=()):
         self.gorulen = list(secenekler)
         return Karar("sahte", self.gorulen[0], dict.fromkeys(secenekler, 0.25), 0.0, 1.0)
 
@@ -49,6 +49,14 @@ class SikSirasiTesti(unittest.TestCase):
         kod, cevap = sunucu.sor({"talimat": "?", "secenekler": {"8": "", "4": ""}})
         self.assertEqual(kod, 400)
         self.assertIn("liste", cevap["hata"])
+
+    def test_bozuk_sik_listesi_400_doner(self):
+        for ham in ([["a"]], [["a", "", ""], ["b", ""]], ["ab", "cd"], [["a", 1], ["b", ""]],
+                    [[1, ""], [2, ""]], [None, None], "ab"):
+            with self.subTest(ham=ham):
+                kod, cevap = sunucu.sor({"talimat": "?", "secenekler": ham})
+                self.assertEqual(kod, 400)
+                self.assertIn("hata", cevap)
 
 
 if __name__ == "__main__":
