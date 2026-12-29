@@ -1,8 +1,8 @@
-"""Türkçe benchmark'ı üç motorda koşturup terminale raporlar.
+"""Türkçe benchmark'ı motorlarda koşturup terminale raporlar.
 
-    python -m karsilastir.kosu                  # jev + qwen + gemma + laya + clef, kol tr-q
+    python -m karsilastir.kosu                  # açık olan tüm kollar, kol tr-q
     python -m karsilastir.kosu --kol en-q       # talimatlar İngilizce
-    python -m karsilastir.kosu --motor spark --motor gemma   # Jev'i atla
+    python -m karsilastir.kosu --motor spark    # yalnız Qwen4
     python -m karsilastir.kosu --jsonl cikti.jsonl
 
 Web arayüzüyle (`web/sunucu.py`) aynı `rapor` fonksiyonlarını çağırır; iki yerde
@@ -19,15 +19,13 @@ from concurrent.futures import ThreadPoolExecutor
 from systemone import load_config
 
 from . import rapor, veriseti
-from .motor import ClefMotoru, JevMotoru, LayaMotoru, MotorHatasi, SparkMotoru
+from .motor import MUSE_DEVRE_DISI, ClefMotoru, JevMotoru, LayaMotoru, MotorHatasi, SparkMotoru
 
-MOTOR_ADLARI = ["jev", "spark", "gemma", "laya", "clef"]
-ETIKET = {"jev": "Jev (typesafe.ai)", "spark": "Spark / Qwen", "gemma": "Spark / Gemma",
+MOTOR_ADLARI = ["jev", "spark", "muse", "laya", "clef"]
+ETIKET = {"jev": "Jev (typesafe.ai)", "spark": "Spark / Qwen4", "muse": "Spark / Muse",
           "laya": "Laya (yerel)", "clef": "Spark / clef-flash"}
-# Tablo başlıkları için: iki Spark kolu da "Spark" diye görünmesin.
-KISA = {"jev": "Jev", "spark": "Qwen", "gemma": "Gemma", "laya": "Laya", "clef": "Clef"}
-# Spark kolları aynı ağ geçidini, farklı modelleri kullanır.
-SPARK_MODELLERI = {"spark": "model", "gemma": "gemma_model"}
+# Tablo başlıkları için kısa adlar.
+KISA = {"jev": "Jev", "spark": "Qwen4", "muse": "Muse", "laya": "Laya", "clef": "Clef"}
 
 
 def motorlari_kur(cfg, istenen):
@@ -40,11 +38,13 @@ def motorlari_kur(cfg, istenen):
                 motorlar["laya"] = LayaMotoru(cfg["laya_model"], cfg["laya_device"])
             elif ad == "clef":
                 motorlar["clef"] = ClefMotoru(cfg["clef_url"])
+            elif ad == "muse":
+                raise MotorHatasi(MUSE_DEVRE_DISI)
             else:
                 if not cfg["api_key"]:
                     raise MotorHatasi("SYSTEMONE_API_KEY yok (.env: %s)" % cfg["env_path"])
                 motorlar[ad] = SparkMotoru(
-                    cfg["base_url"], cfg["api_key"], cfg[SPARK_MODELLERI[ad]], ad=ad)
+                    cfg["base_url"], cfg["api_key"], cfg["model"], ad=ad)
         except MotorHatasi as e:
             print("  ! %s devre dışı — %s" % (ad, e))
     return motorlar

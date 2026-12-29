@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jev / Qwen / Gemma / Laya karşılaştırma</title>
+<title>Jev / Qwen4 / Laya / clef-flash karşılaştırma</title>
 <style>
   :root {
     color-scheme: light;
@@ -18,13 +18,13 @@
     --kotu:      #e34948;
     /* Kategorik seri renkleri: slot 1 (mavi), slot 2 (turuncu), slot 3 (aqua).
        Renk VARLIĞA bağlıdır, sırasına değil -- jev hep mavi, qwen hep turuncu,
-       gemma hep aqua, laya hep mor, clef hep eflatun. Motor listesi değişince renkler kaymaz.
+       muse hep aqua (kol şu an kapalı), laya hep mor, clef hep eflatun. Motor listesi değişince renkler kaymaz.
        Aqua açık yüzeyde 3:1 kontrastın hemen altında (2.82); karşılığı her
        çubuğun yanındaki görünür yüzde etiketi ve "Soru soru" tablosudur --
        kimlik hiçbir yerde yalnız renge bırakılmaz. */
     --s-jev:     #2a78d6;
     --s-spark:   #eb6834;
-    --s-gemma:   #1baf7a;
+    --s-muse:    #1baf7a;
     --s-laya:    #8a4fd1;
     --s-clef:    #c43d8f;
   }
@@ -43,7 +43,7 @@
       /* Aynı üç hue, koyu yüzey için yeniden basamaklandı -- otomatik çevirme değil. */
       --s-jev:     #3987e5;
       --s-spark:   #d95926;
-      --s-gemma:   #199e70;
+      --s-muse:    #199e70;
       --s-laya:    #a377e8;
       --s-clef:    #d861a6;
     }
@@ -158,12 +158,12 @@
 <body>
 <div class="sayfa">
 
-<h1>Jev / Qwen / Gemma / Laya karşılaştırma</h1>
-<p class="alt">Aynı Türkçe benchmark sorusu dört motora birden gidiyor: <b>Jev</b>
-(typesafe.ai — tipli cevabı API döndürür), DGX Spark'taki iki vLLM modeli,
-<b>Qwen3.8-27B</b> ile <b>Gemma4-26B</b> (cevap yazılmadan logit okunur), ve
-<b>Laya</b> (açık ağırlıklı encoder karar modeli, bu makinede tek ileri geçişte
-tipli cevap verir).
+<h1>Jev / Qwen4 / Laya / clef-flash karşılaştırma</h1>
+<p class="alt">Aynı Türkçe benchmark sorusu açık olan motorlara birden gidiyor: <b>Jev</b>
+(typesafe.ai — tipli cevabı API döndürür), DGX Spark'taki <b>Qwen4-35B</b>
+(cevap yazılmadan logit okunur), <b>Laya</b> (açık ağırlıklı encoder karar modeli,
+bu makinede tek ileri geçişte tipli cevap verir) ve <b>clef-flash</b> (Spark'ta
+isteğe bağlı konteyner).
 Bakılması gereken kazanan şık değil, dağılımların şekli ve güvenin doğruyu
 yanlıştan ayırıp ayırmadığı.</p>
 
@@ -241,7 +241,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const yuzde = (p) => p == null ? "—" : (p * 100).toFixed(p >= 0.995 || p === 0 ? 0 : 1) + "%";
-const RENK = { jev: "var(--s-jev)", spark: "var(--s-spark)", gemma: "var(--s-gemma)",
+const RENK = { jev: "var(--s-jev)", spark: "var(--s-spark)", muse: "var(--s-muse)",
                laya: "var(--s-laya)", clef: "var(--s-clef)" };
 
 let ACILIS = { motorlar: [], sorular: [], notlar: [] };
@@ -307,7 +307,7 @@ function soruYukle() {
   $("#durum").value = o.durum;
   $("#talimat").value = $("#kol").value === "tr-q" ? o.talimat_tr : o.talimat_en;
   $("#sikler").innerHTML = "";
-  for (const [ad, ack] of Object.entries(o.secenekler)) $("#sikler").append(sikSatiri(ad, ack));
+  for (const [ad, ack] of o.secenekler) $("#sikler").append(sikSatiri(ad, ack));
   beklenen = o.dogru;
 }
 $("#ornek").onchange = soruYukle;
@@ -332,10 +332,11 @@ document.querySelector(".sekmeler").onclick = (e) => {
 // ------------------------------------------------------------------ tek soru
 
 async function sor() {
-  const secenekler = {};
+  // Liste, nesne değil: tarayıcı sayı olan anahtarları yeniden sıralar.
+  const secenekler = [];
   for (const r of document.querySelectorAll("#sikler .sik")) {
     const ad = r.querySelector(".s-ad").value.trim();
-    if (ad) secenekler[ad] = r.querySelector(".s-ack").value.trim();
+    if (ad) secenekler.push([ad, r.querySelector(".s-ack").value.trim()]);
   }
   const motorlar = seciliMotorlar("#motor-secim");
   if (!motorlar.length) return hata($("#sonuc"), { hata: "En az bir motor seç." });
@@ -404,13 +405,14 @@ function cizTek(d) {
   }).join("");
 
   // Şık başına gruplanmış çubuk: aynı satırda tüm motorlar, ortak 0–100% ekseni.
-  const siklar = Object.keys(d.secenekler);
+  const siklar = d.secenekler.map(([ad]) => ad);
+  const aciklamalar = new Map(d.secenekler);
   const siraAnahtari = (s) => Math.max(...calisan.map(m => d.kararlar[m].olasiliklar[s] ?? 0), 0);
   siklar.sort((a, b) => siraAnahtari(b) - siraAnahtari(a));
 
   const satirlar = siklar.map(s => {
     const anahtar = d.beklenen === s;
-    const ack = d.secenekler[s];
+    const ack = aciklamalar.get(s);
     const seriler = calisan.map(m => {
       const p = d.kararlar[m].olasiliklar[s] ?? 0;
       return `<div class="seri" title="${esc(etiketi(m))} — ${esc(s)}: ${yuzde(p)}">
@@ -432,10 +434,9 @@ function cizTek(d) {
     ${calisan.length ? efsane(calisan) + satirlar : ""}
     ${notlar ? `<div class="notlar">${notlar}</div>` : ""}
     <p class="ipucu">Güven sayıları aynı şeyi ölçmez: Jev'inki kendi tanımı,
-      Spark kollarınınki ve Laya'nınki <code>1 − H(p)/log k</code>. Aynı ölçekte çizilirler ama
+      Qwen4'ünki ve Laya'nınki <code>1 − H(p)/log k</code>. Aynı ölçekte çizilirler ama
       birebir eşitlenemezler — karşılaştırılabilir olan, her motorun KENDİ içinde
-      doğruyu yanlıştan ayırıp ayırmadığı. Gemma'nın güveni bu sette 19 yargının
-      17'sinde 0.90'ın üstünde; eşikleme ondan neredeyse hiçbir şeyi elemez.</p>
+      doğruyu yanlıştan ayırıp ayırmadığı.</p>
     <details><summary>Ham cevaplar</summary><pre>${esc(JSON.stringify(d, null, 2))}</pre></details>`;
 }
 

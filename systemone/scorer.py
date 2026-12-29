@@ -81,7 +81,7 @@ def build_body(model, messages):
         "temperature": 0,
         "logprobs": True,
         "top_logprobs": TOP_LOGPROBS,
-        # Qwen3.8 düşünme modu AÇIK gelir. Kapatılmazsa ilk token bir düşünme
+        # Qwen'de düşünme modu istekle kapatılır. Açık kalırsa ilk token bir düşünme
         # token'ı olur ve tek-token okuması anlamını yitirir. LiteLLM'in bu alanı
         # geçirdiği ölçüldü (aksi halde hiç harf bulunamazdı).
         "chat_template_kwargs": {"enable_thinking": False},
@@ -89,11 +89,16 @@ def build_body(model, messages):
 
 
 def _letter_of(token):
-    """' A', 'A)', '**A' -> 'A'. Harf içermeyen token için None."""
-    for ch in token.strip():
-        if ch.isalpha():
-            return ch.upper()
-    return None
+    """' A', 'A)', '**A' -> 'A'. Tek harften oluşmayan token için None.
+
+    Kelimeler elenir: 'Cevap' C, 'Bu' B değildir. Sayılsalardı bir cümle
+    başlangıcı o harfin şıkkına oy gibi yazılırdı.
+    """
+    harfler = [ch for ch in token if ch.isalnum()]
+    if len(harfler) != 1:
+        return None
+    harf = harfler[0].upper()
+    return harf if harf in LETTERS else None
 
 
 def read_distribution(response, n_options):

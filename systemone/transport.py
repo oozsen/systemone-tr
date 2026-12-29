@@ -56,6 +56,11 @@ class LiteLLMTransport:
             raise TransportError("HTTP %d %s\n%s%s" % (e.code, e.reason, detail, hint))
         except urllib.error.URLError as e:
             raise TransportError("Bağlanamadı: %s (%s erişilebilir mi?)" % (e.reason, self.base_url))
+        except TimeoutError:
+            # Bağlantı kurulduktan sonraki zaman aşımı URLError'a sarılmadan gelir.
+            raise TransportError("Yanıt zaman aşımına uğradı (%.0fs)" % self.timeout)
+        except ValueError:
+            raise TransportError("Ağ geçidinden JSON gelmedi.")
 
 
 class DockerTransport:
@@ -65,7 +70,7 @@ class DockerTransport:
     üstünden bile en kısa yol konteynerin içinden curl'lemektir.
     """
 
-    def __init__(self, container="vllm", timeout=120.0):
+    def __init__(self, container="vllm-qwen4", timeout=120.0):
         self.container = container
         self.timeout = timeout
 

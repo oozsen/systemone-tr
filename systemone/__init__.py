@@ -5,7 +5,7 @@ Model cevabı üretmez; üretmeden önce seçeneklerin logit'leri okunur.
     from systemone import LiteLLMTransport, questions, score
 
     t = LiteLLMTransport("http://SPARK_IP:4000/v1", api_key="sk-...")
-    d = score(t, "qwen3.8-27b", "Faturamda iki kez ücret alınmış.", questions.departman())
+    d = score(t, "qwen4-35b", "Faturamda iki kez ücret alınmış.", questions.departman())
     d.label, d.confidence        # -> ('faturalama', 0.993)
 """
 from .config import load as load_config
